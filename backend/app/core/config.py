@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     # The SilS GitHub App, used to sign people in.
     github_app_client_id: str | None = None
     github_app_client_secret: SecretStr | None = None
+    # The App's ID and the .pem private key it signs its requests with.
+    # Kept outside the repository; acting as the App is off without them.
+    github_app_id: str | None = None
+    github_app_private_key_path: Path | None = None
     # Shared with GitHub to sign webhook deliveries. Webhooks are off without it.
     github_webhook_secret: SecretStr | None = None
     # Where this API is reachable from browsers; GitHub returns users here.
