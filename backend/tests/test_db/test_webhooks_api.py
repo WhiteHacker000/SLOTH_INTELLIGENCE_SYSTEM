@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
+from app.github_app import webhooks
+from app.github_app.auth import AppAuthFailed
 from app.main import app
 from app.models import WebhookDelivery
 
@@ -81,3 +83,24 @@ def test_webhooks_are_off_without_a_secret(db_session: Session) -> None:
         app.dependency_overrides.clear()
 
     assert response.status_code == 503
+
+
+def test_a_github_outage_can_be_redelivered(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = []
+
+    def flaky(session, payload, ctx) -> str:  # noqa: ANN001
+        calls.append(1)
+        if len(calls) == 1:
+            raise AppAuthFailed("Could not reach GitHub")
+        return "done"
+
+    monkeypatch.setitem(webhooks.HANDLERS, "issues", flaky)
+    body = b"{}"
+
+    first = client.post(URL, content=body, headers=headers(body, event="issues"))
+    again = client.post(URL, content=body, headers=headers(body, event="issues"))
+
+    assert first.status_code == 503
+    assert again.json() == {"status": "done"}

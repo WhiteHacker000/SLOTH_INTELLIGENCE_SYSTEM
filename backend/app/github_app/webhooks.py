@@ -3,9 +3,12 @@ import hmac
 from collections.abc import Callable
 from typing import Any
 
+from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.github_app.activity import ACTIVITY_EVENTS, on_activity
+from app.github_app.auth import AppAuthFailed
 from app.github_app.context import AppContext
 from app.github_app.installs import on_installation, on_installation_repositories
 from app.models import WebhookDelivery
@@ -16,6 +19,7 @@ HANDLERS: dict[str, Handler] = {
     "ping": lambda session, payload, ctx: "pong",
     "installation": on_installation,
     "installation_repositories": on_installation_repositories,
+    **{event: on_activity for event in ACTIVITY_EVENTS},
 }
 
 
@@ -45,10 +49,22 @@ def handle(
     payload: dict[str, Any],
     ctx: AppContext,
 ) -> str:
-    """Runs the event's handler once per delivery."""
+    """Runs the event's handler once per delivery.
+
+    If GitHub cannot be reached, the delivery is not recorded and AppAuthFailed
+    is raised, so redelivering it runs it again.
+    """
     if not first_delivery(session, delivery_id, event):
         return "duplicate"
     handler = HANDLERS.get(event)
-    status = handler(session, payload, ctx) if handler else "ignored"
+    try:
+        status = handler(session, payload, ctx) if handler else "ignored"
+    except AppAuthFailed:
+        session.rollback()
+        session.execute(
+            delete(WebhookDelivery).where(WebhookDelivery.id == delivery_id)
+        )
+        session.commit()
+        raise
     session.commit()
     return status

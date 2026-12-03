@@ -108,7 +108,6 @@ def test_repos_can_be_added_and_removed_later(
 def test_nothing_happens_without_a_token(db_session: Session, ctx: AppContext) -> None:
     ctx.app_auth = FakeAppAuth(fail=True)  # type: ignore[assignment]
 
-    status = on_installation(db_session, install(("octo/big", False)), ctx)
-
-    assert status == "no installation token"
+    with pytest.raises(AppAuthFailed):
+        on_installation(db_session, install(("octo/big", False)), ctx)
     assert repo(db_session, "octo/big") is None

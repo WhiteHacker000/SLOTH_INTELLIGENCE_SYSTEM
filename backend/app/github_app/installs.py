@@ -4,7 +4,6 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.github_app.auth import AppAuthFailed
 from app.github_app.context import AppContext
 from app.ingestion.github_client import GitHubError
 from app.models import Repository, SyncStatus
@@ -49,11 +48,7 @@ def _add(
         return "no public repositories"
     if ctx.app_auth is None:
         return "app not configured"
-    try:
-        token = ctx.app_auth.installation_token(installation_id)
-    except AppAuthFailed:
-        logger.exception("No token for installation %s", installation_id)
-        return "no installation token"
+    token = ctx.app_auth.installation_token(installation_id)
     imported = 0
     for full_name in public:
         try:

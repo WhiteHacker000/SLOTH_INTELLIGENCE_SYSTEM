@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
 from app.github_app import webhooks
-from app.github_app.auth import get_app_auth
+from app.github_app.auth import AppAuthFailed, get_app_auth
 from app.github_app.context import AppContext
 from app.ingestion.github_client import create_github_client
 from app.services import worker
@@ -44,7 +44,10 @@ async def github_webhook(
     except ValueError:
         raise HTTPException(400, "Body is not JSON") from None
     # Handlers call GitHub, so keep them off the event loop.
-    status = await run_in_threadpool(
-        webhooks.handle, session, delivery_id, event, payload, ctx
-    )
+    try:
+        status = await run_in_threadpool(
+            webhooks.handle, session, delivery_id, event, payload, ctx
+        )
+    except AppAuthFailed as error:
+        raise HTTPException(503, f"{error}. Redeliver this event later.") from None
     return {"status": status}

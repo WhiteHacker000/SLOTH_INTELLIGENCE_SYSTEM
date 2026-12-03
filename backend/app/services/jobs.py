@@ -24,9 +24,15 @@ def enqueue(
     repository_id: UUID,
     payload: dict[str, Any] | None = None,
     token: str | None = None,
+    while_running: bool = False,
 ) -> Job | None:
-    """Queue a job, or return None if one of this kind is already active."""
-    if has_active(session, repository_id, kind):
+    """Queue a job, or return None if one of this kind is already active.
+
+    With while_running, only a queued job counts, so a change made during a
+    running sync still gets a sync after it.
+    """
+    statuses = (JobStatus.QUEUED,) if while_running else ACTIVE
+    if has_active(session, repository_id, kind, statuses):
         return None
     job = Job(kind=kind, repository_id=repository_id, payload=payload or {})
     session.add(job)
@@ -36,13 +42,18 @@ def enqueue(
     return job
 
 
-def has_active(session: Session, repository_id: UUID, kind: JobKind) -> bool:
+def has_active(
+    session: Session,
+    repository_id: UUID,
+    kind: JobKind,
+    statuses: tuple[JobStatus, ...] = ACTIVE,
+) -> bool:
     return (
         session.scalar(
             select(Job.id).where(
                 Job.repository_id == repository_id,
                 Job.kind == kind,
-                Job.status.in_(ACTIVE),
+                Job.status.in_(statuses),
             )
         )
         is not None
