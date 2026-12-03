@@ -45,6 +45,11 @@
   - With a title or body, decisions whose meaning is close to it (cosine similarity of at least 0.70) also match, adding the similarity to their score. Decisions get their embedding the first time this runs. Without the embedding model installed, matching uses files only.
   - Results are best first, with `matched_files`, `similarity` and the full decision.
   - Errors: `404` unknown repository.
+- `POST /api/v1/webhooks/github` receives events from the SilS GitHub App. Off (`503`) until `GITHUB_WEBHOOK_SECRET` is set.
+  - The `X-Hub-Signature-256` header must match the raw body, else `401`. A delivery ID seen before returns `{"status": "duplicate"}`.
+  - `installation` and `installation_repositories` import and sync the public repositories; uninstalling unlinks them.
+  - Issue, pull request, review and comment events queue an update sync for installed repositories. Pull request events also post or edit the decision comment, following `.github/sils.yml`.
+  - Returns `{"status": "..."}` describing what was done, or `503` if GitHub could not be reached, so the delivery can be redelivered. See [github-app.md](github-app.md).
 - `GET /api/v1/admin` returns `key_required` and `key_valid` for the `X-Admin-Key` header sent, so the UI knows whether to show import and extract controls.
 - When `ADMIN_API_KEY` is set, registering, syncing and extracting need it in the `X-Admin-Key` header, else they return `401`.
 - Search and ask allow `QUESTIONS_PER_MINUTE` requests per client IP (default 10), then return `429` with a `Retry-After` header. Limits are kept in memory, so they reset on restart.
