@@ -74,6 +74,8 @@ class Repository(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     github_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     full_name: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    # Set while the SilS GitHub App is installed on the repository.
+    installation_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     html_url: Mapped[str] = mapped_column(String(2048))
     description: Mapped[str | None] = mapped_column(Text)
     default_branch: Mapped[str | None] = mapped_column(String(255))

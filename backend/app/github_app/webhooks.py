@@ -6,12 +6,16 @@ from typing import Any
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.github_app.context import AppContext
+from app.github_app.installs import on_installation, on_installation_repositories
 from app.models import WebhookDelivery
 
 # Each event's handler returns a short status for the delivery log on GitHub.
-Handler = Callable[[Session, dict[str, Any]], str]
+Handler = Callable[[Session, dict[str, Any], AppContext], str]
 HANDLERS: dict[str, Handler] = {
-    "ping": lambda session, payload: "pong",
+    "ping": lambda session, payload, ctx: "pong",
+    "installation": on_installation,
+    "installation_repositories": on_installation_repositories,
 }
 
 
@@ -34,6 +38,17 @@ def first_delivery(session: Session, delivery_id: str, event: str) -> bool:
     return inserted is not None
 
 
-def handle(session: Session, event: str, payload: dict[str, Any]) -> str:
+def handle(
+    session: Session,
+    delivery_id: str,
+    event: str,
+    payload: dict[str, Any],
+    ctx: AppContext,
+) -> str:
+    """Runs the event's handler once per delivery."""
+    if not first_delivery(session, delivery_id, event):
+        return "duplicate"
     handler = HANDLERS.get(event)
-    return handler(session, payload) if handler else "ignored"
+    status = handler(session, payload, ctx) if handler else "ignored"
+    session.commit()
+    return status
