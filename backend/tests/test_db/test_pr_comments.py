@@ -1,3 +1,4 @@
+import base64
 from typing import Any
 from uuid import uuid4
 
@@ -8,6 +9,7 @@ from app.db import crud
 from app.github_app import pr_comments
 from app.github_app.context import AppContext
 from app.github_app.pr_comments import MARKER, on_pull_request, render
+from app.ingestion.github_client import RepositoryNotFound
 from app.schemas.decisions import DecisionRead, PullRequestContext, RelatedDecision
 
 DECISION = RelatedDecision(
@@ -25,8 +27,13 @@ DECISION = RelatedDecision(
 
 
 class FakeGitHub:
-    def __init__(self, comments: list[dict]) -> None:
-        self.comments = comments
+    def __init__(self, comments: list[dict], config: str | None = None) -> None:
+        self.comments, self.config = comments, config
+
+    def get_json(self, path: str, params: Any = None) -> Any:
+        if self.config is None:
+            raise RepositoryNotFound("no sils.yml")
+        return {"content": base64.b64encode(self.config.encode()).decode()}
 
     def __enter__(self) -> "FakeGitHub":
         return self
@@ -36,7 +43,7 @@ class FakeGitHub:
 
     def paginate(self, path: str, params: Any = None) -> Any:
         if path.endswith("/files"):
-            return iter([{"filename": "db.py"}])
+            return iter([{"filename": "db.py"}, {"filename": "docs/db.md"}])
         return iter(self.comments)
 
 
@@ -51,16 +58,15 @@ def setup(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
         db_session, full_name="o/r", github_id=1, html_url="u", installation_id=7
     )
     state: dict[str, Any] = {"comments": [], "writes": [], "found": [DECISION]}
-    monkeypatch.setattr(
-        pr_comments,
-        "pull_request_context",
-        lambda *args: PullRequestContext(
-            repository_full_name="o/r", decisions=state["found"]
-        ),
-    )
+
+    def context(session, embedder, repository, files, *rest):  # noqa: ANN001, ANN202
+        state["files"] = files
+        return PullRequestContext(repository_full_name="o/r", decisions=state["found"])
+
+    monkeypatch.setattr(pr_comments, "pull_request_context", context)
     state["ctx"] = AppContext(
         FakeAppAuth(),  # type: ignore[arg-type]
-        lambda token: FakeGitHub(state["comments"]),
+        lambda token: FakeGitHub(state["comments"], state.get("config")),
         lambda repo_id, token: None,
         object(),  # type: ignore[arg-type]
         lambda *write: state["writes"].append(write),
@@ -117,3 +123,28 @@ def test_the_comment_strips_html_and_mentions() -> None:
 
     assert "<b>" not in body and "@​octo" in body
     assert "[source 1](https://github.com/o/r/issues/1)" in body
+
+
+def test_sils_yml_can_turn_comments_off(db_session: Session, setup: dict) -> None:
+    setup["config"] = "comments: false\n"
+
+    status = on_pull_request(db_session, opened(), setup["ctx"])
+
+    assert status.endswith("comments off in sils.yml")
+    assert setup["writes"] == []
+
+
+def test_sils_yml_ignored_paths_are_not_matched(
+    db_session: Session, setup: dict
+) -> None:
+    setup["config"] = "ignore_paths: ['docs/*']\n"
+
+    on_pull_request(db_session, opened(), setup["ctx"])
+
+    assert setup["files"] == ["db.py"]
+
+
+def test_a_broken_sils_yml_is_ignored(db_session: Session, setup: dict) -> None:
+    setup["config"] = "comments: [not a bool\n"
+
+    assert on_pull_request(db_session, opened(), setup["ctx"]).endswith("commented")

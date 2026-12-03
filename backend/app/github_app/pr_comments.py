@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db import crud
 from app.github_app.activity import on_activity
 from app.github_app.context import AppContext
+from app.github_app.repo_config import load_config
 from app.schemas.decisions import RelatedDecision
 from app.services.pr_context import pull_request_context
 
@@ -47,8 +48,12 @@ def _comment(session: Session, payload: dict[str, Any], ctx: AppContext) -> str:
     issue_path = f"{repo_path}/issues/{pr['number']}"
     token = ctx.app_auth.installation_token(repository.installation_id)
     with ctx.github_factory(token) as github:
+        config = load_config(github, repository.full_name)
+        if not config.comments:
+            return "comments off in sils.yml"
         changed = github.paginate(f"{repo_path}/pulls/{pr['number']}/files")
-        files = [f["filename"] for f in islice(changed, MAX_FILES)]
+        names = (f["filename"] for f in changed)
+        files = list(islice(filter(config.keeps, names), MAX_FILES))
         comments = github.paginate(f"{issue_path}/comments")
         existing = next(
             (c["id"] for c in comments if MARKER in (c.get("body") or "")), None
