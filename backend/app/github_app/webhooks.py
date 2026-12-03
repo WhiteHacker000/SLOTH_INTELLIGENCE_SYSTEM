@@ -11,6 +11,7 @@ from app.github_app.activity import ACTIVITY_EVENTS, on_activity
 from app.github_app.auth import AppAuthFailed
 from app.github_app.context import AppContext
 from app.github_app.installs import on_installation, on_installation_repositories
+from app.github_app.pr_comments import on_pull_request
 from app.models import WebhookDelivery
 
 # Each event's handler returns a short status for the delivery log on GitHub.
@@ -20,6 +21,7 @@ HANDLERS: dict[str, Handler] = {
     "installation": on_installation,
     "installation_repositories": on_installation_repositories,
     **{event: on_activity for event in ACTIVITY_EVENTS},
+    "pull_request": on_pull_request,
 }
 
 

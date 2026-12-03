@@ -1,4 +1,5 @@
 import json
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -7,19 +8,33 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
+from app.embeddings.embedder import Embedder, get_embedder
 from app.github_app import webhooks
 from app.github_app.auth import AppAuthFailed, get_app_auth
 from app.github_app.context import AppContext
+from app.github_app.pr_comments import github_write
 from app.ingestion.github_client import create_github_client
 from app.services import worker
 
 router = APIRouter(tags=["webhooks"])
 
 
+@lru_cache
+def _embedder() -> Embedder:
+    # One model for all webhooks; it loads on the first pull request.
+    return get_embedder()
+
+
 def get_app_context(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AppContext:
-    return AppContext(get_app_auth(settings), create_github_client, worker.queue_sync)
+    return AppContext(
+        get_app_auth(settings),
+        create_github_client,
+        worker.queue_sync,
+        _embedder(),
+        github_write,
+    )
 
 
 @router.post("/webhooks/github")
