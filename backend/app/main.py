@@ -46,11 +46,16 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_format)
 
+    # The interactive API docs are for development; a public server hides them.
+    docs = settings.app_env != "production"
     application = FastAPI(
         title="Open-Source Decision Intelligence API",
         version="0.1.0",
         description="Foundation API for evidence-grounded project knowledge recovery.",
         lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
     application.add_middleware(RequestLogMiddleware)
     application.include_router(api_router, prefix="/api/v1")

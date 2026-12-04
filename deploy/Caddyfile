@@ -2,6 +2,15 @@
 # Caddy gets an HTTPS certificate for it automatically.
 your-domain.example {
 	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# Scripts only from this site; GitHub serves the avatars.
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+		-Server
+	}
 	# Metrics are for the server's own Prometheus, which reads 127.0.0.1:8000.
 	respond /metrics 404
 	reverse_proxy 127.0.0.1:8000

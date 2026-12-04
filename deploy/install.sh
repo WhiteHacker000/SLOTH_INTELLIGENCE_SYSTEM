@@ -69,6 +69,9 @@ if [[ ! $(node --version 2> /dev/null) =~ ^v(2[2-9]|[3-9][0-9])\. ]]; then
 fi
 command -v ollama > /dev/null || curl -fsSL https://ollama.com/install.sh | sh
 
+# Oracle's images run rpcbind (NFS) on port 111; SilS does not need it.
+systemctl disable --now rpcbind.socket rpcbind.service 2> /dev/null || true
+
 step "Swap"
 # Gemma, the embedding model and two Python processes need headroom.
 if [[ -z $(swapon --show) ]]; then
