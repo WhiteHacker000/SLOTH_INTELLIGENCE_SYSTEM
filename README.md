@@ -10,7 +10,7 @@ This project imports a public GitHub repository, finds the decisions in its disc
 - **Extract decisions** with a local LLM (Gemma 3 4B through Ollama). Each decision has the decision itself, the rationale, rejected alternatives with the reason they were rejected, and evidence quotes.
 - **Ask questions** in plain language. The answer is built only from retrieved discussion text and cites its sources.
 - **Browse** decisions per repository in a web UI, with every quote linked back to GitHub and the files and lines each decision touched.
-- **Review pull requests** with a GitHub Action that comments on new PRs with past decisions about the files they change. See [docs/pr-bot.md](docs/pr-bot.md).
+- **Review pull requests** with silsbot, the SilS GitHub App: install it on a repository and it comments on new pull requests with past decisions about the files they change. See [docs/github-app.md](docs/github-app.md).
 
 ## How it avoids made-up answers
 
