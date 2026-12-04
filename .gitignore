@@ -24,3 +24,15 @@ playwright-report/
 .DS_Store
 .idea/
 .vscode/
+
+# Kept on our machines only, never pushed
+HACKATHON.md
+implementation_plan.md
+git_flow.md
+sloth_intelligence_integration.md
+.impeccable/
+# The old GitHub Action PR bot, replaced by the SilS GitHub App
+.github/actions/decision-context/
+.github/workflows/decision-context.yml
+docs/pr-bot.md
+backend/tests/test_bot/

@@ -1,36 +1,21 @@
 # Security Policy
 
-This project is in early development.
-
 ## Reporting a vulnerability
 
-Please do not report vulnerabilities in public issues. Use GitHub's private vulnerability reporting for this repository if it is enabled. If it is not enabled, contact the repository maintainers privately through GitHub and include only the information needed to reproduce and assess the issue.
+Please do not report vulnerabilities in public issues or pull requests. Report them privately through the repository's **Security** tab ("Report a vulnerability"), with only what is needed to reproduce the issue. Never include real tokens, keys or passwords; rotate any credential that has been exposed.
 
-Do not include real API tokens, passwords, or other secrets in issues, pull requests, logs, or test fixtures. Rotate any credential that has been exposed.
+## How SilS protects data
 
-## GitHub tokens
+- **GitHub tokens.** Signed-in users' tokens, and tokens pasted for a sync, are encrypted at rest with `TOKEN_ENCRYPTION_KEY`. A pasted token is cleared as soon as its sync finishes. Tokens are never sent to the browser or written to logs, and read-only access to public repositories is enough.
+- **Sign-in.** The session cookie is HttpOnly, SameSite=Lax and Secure over HTTPS, and the database keeps only a SHA-256 hash of it. The OAuth `state` is checked against a short-lived cookie, and signing out deletes the session on the server. See the [sign-in decision record](docs/decisions/0001-github-sign-in.md).
+- **Webhooks.** Every delivery's `X-Hub-Signature-256` is checked against the webhook secret in constant time, and bodies over 25 MiB are refused.
+- **Access.** Only people who can push to a repository can extract or review its decisions. Without sign-in, those actions need `ADMIN_API_KEY`. Questions are rate-limited per visitor and per account.
+- **Model input.** Discussion text is passed to the model as data, with an instruction to ignore commands inside it, and every quote is checked against the source.
+- **Server.** Caddy is the only public entry point and serves HTTPS. The API, worker, database, Ollama, Prometheus and Grafana listen on `127.0.0.1` only. Backups are readable only by `postgres`.
 
-The app reads public GitHub data and works without a token. A token only raises GitHub's rate limit.
+## Before deploying
 
-- A token from `GITHUB_TOKEN` in `.env` stays on your machine. `.env` is ignored by Git.
-- The GitHub client keeps the token in memory and never writes it to logs.
-- A token sent with a sync request is used for that sync only. It is not stored in the database.
-- Read-only access to public repositories is enough. Do not use a token with write scopes.
-- If you deploy the backend, serve it over HTTPS before accepting tokens from users.
-
-## Sign-in
-
-See [the sign-in decision record](docs/decisions/0001-github-sign-in.md) for the design.
-
-- The session cookie is HttpOnly and SameSite=Lax, and Secure when `PUBLIC_URL` uses HTTPS. The database stores only a SHA-256 hash of it.
-- Users' GitHub tokens are encrypted at rest with `TOKEN_ENCRYPTION_KEY` and never sent to the browser.
-- The sign-in `state` is checked against a short-lived cookie to stop forged callbacks.
-- Sign-out deletes the session on the server, not just the cookie.
-
-Before deploying with sign-in:
-
-- [ ] Serve the site over HTTPS and set `PUBLIC_URL` and `APP_URL` to the HTTPS URLs.
-- [ ] Generate `TOKEN_ENCRYPTION_KEY` on the server and keep it out of Git.
-- [ ] Set the App's callback URL to `PUBLIC_URL/api/v1/auth/callback` and nothing else.
-- [ ] Keep the App client secret only in the server's `.env`.
-- [ ] Leave `ADMIN_API_KEY` unset on the public server, or keep it private.
+- [ ] Serve the site over HTTPS and set `PUBLIC_URL` and `APP_URL` to the HTTPS URL.
+- [ ] Keep `.env` (owner-only) and the App's `.pem` key out of Git; `deploy/install.sh` generates the secrets it needs.
+- [ ] Set the App's callback URL to `PUBLIC_URL/api/v1/auth/callback` and its webhook secret on both sides.
+- [ ] Keep `ADMIN_API_KEY` private.
