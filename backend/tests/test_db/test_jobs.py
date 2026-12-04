@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import crud
@@ -85,3 +86,52 @@ def test_jobs_cut_off_by_a_restart_go_back_in_the_queue(db_session: Session) -> 
     assert job.attempts == 0
     assert job.last_error == "Interrupted by a server restart"
     assert jobs.claim_next(db_session, JobKind.EXTRACT) is job
+
+
+def queue(session: Session, name: str, installation_id: int | None, kind=JobKind.SYNC):
+    r = crud.create_repository(
+        session, full_name=name, html_url="u", installation_id=installation_id
+    )
+    return jobs.enqueue(session, kind, r.id)
+
+
+def claim_and_finish(session: Session, kind=JobKind.SYNC) -> str:
+    job = jobs.claim_next(session, kind)
+    assert job is not None
+    jobs.finish(session, job)
+    session.flush()
+    return session.get(Repository, job.repository_id).full_name
+
+
+def test_installations_take_turns(db_session: Session) -> None:
+    for name in ("big/1", "big/2", "big/3"):
+        queue(db_session, name, installation_id=1)
+    queue(db_session, "small/1", installation_id=2)
+
+    order = [claim_and_finish(db_session) for _ in range(4)]
+
+    assert order == ["big/1", "small/1", "big/2", "big/3"]
+
+
+def test_repositories_without_an_installation_take_turns_too(
+    db_session: Session,
+) -> None:
+    queue(db_session, "a/served", installation_id=None)
+    assert claim_and_finish(db_session) == "a/served"
+    served = db_session.scalars(
+        select(Repository).filter_by(full_name="a/served")
+    ).one()
+    jobs.enqueue(db_session, JobKind.SYNC, served.id)
+    queue(db_session, "b/waiting", installation_id=None)
+
+    assert claim_and_finish(db_session) == "b/waiting"
+
+
+def test_turns_are_counted_per_kind(db_session: Session) -> None:
+    queue(db_session, "big/1", installation_id=1, kind=JobKind.EXTRACT)
+    claim_and_finish(db_session, JobKind.EXTRACT)
+    queue(db_session, "big/2", installation_id=1)
+    queue(db_session, "small/1", installation_id=2)
+
+    # A recent extraction does not push the installation's syncs back.
+    assert claim_and_finish(db_session) == "big/2"

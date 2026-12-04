@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import String, cast, func, select
+from sqlalchemy.orm import Session, aliased
 
-from app.models import Job, JobKind, JobStatus
+from app.models import Job, JobKind, JobStatus, Repository
 
 MAX_ATTEMPTS = 3
 RETRY_DELAY = timedelta(seconds=30)
@@ -73,22 +73,43 @@ def syncs_started_by(session: Session, user_id: UUID, since: datetime) -> list[J
     )
 
 
+def _owner(repository: type[Repository]) -> Any:
+    """Who a repository's jobs belong to: its App installation, or itself."""
+    return func.coalesce(
+        cast(repository.installation_id, String), cast(repository.id, String)
+    )
+
+
 def claim_next(session: Session, kind: JobKind) -> Job | None:
-    """Take the oldest due job of this kind, skipping rows another worker holds."""
+    """Take a due job of this kind, skipping rows another worker holds.
+
+    Owners take turns: the job goes to the installation (or repository
+    without one) whose last job of this kind started longest ago, so one big
+    repository cannot hold up everyone else. Ties go to the oldest job.
+    """
+    earlier, earlier_repo = aliased(Job), aliased(Repository)
+    last_started = (
+        select(func.max(earlier.started_at))
+        .join(earlier_repo, earlier_repo.id == earlier.repository_id)
+        .where(earlier.kind == kind, _owner(earlier_repo) == _owner(Repository))
+        .scalar_subquery()
+    )
     job = session.scalars(
         select(Job)
+        .join(Repository, Repository.id == Job.repository_id)
         .where(
             Job.kind == kind,
             Job.status == JobStatus.QUEUED,
             Job.run_after <= datetime.now(UTC),
         )
-        .order_by(Job.created_at)
+        .order_by(last_started.asc().nulls_first(), Job.created_at)
         .limit(1)
-        .with_for_update(skip_locked=True)
+        .with_for_update(skip_locked=True, of=Job)
     ).first()
     if job is not None:
         job.status = JobStatus.RUNNING
         job.attempts += 1
+        job.started_at = datetime.now(UTC)
     return job
 
 
