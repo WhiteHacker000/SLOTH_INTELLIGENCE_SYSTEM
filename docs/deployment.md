@@ -72,6 +72,32 @@ Check `/api/v1/health/ready` to see whether the database, Ollama, embeddings and
 
 Prometheus metrics are at `http://127.0.0.1:8000/metrics` on the server. The Caddyfile refuses `/metrics` from outside; keep that line if you change it. See `docs/api-design.md` for the list, and [monitoring.md](monitoring.md) to set up Prometheus and the Grafana dashboard.
 
+## Backups
+
+`deploy/backup.sh` saves a `pg_dump` of the database to `/var/backups/sils` (owner-only, since it holds encrypted GitHub tokens) and keeps the last 7 days. A timer runs it every night at about 03:00:
+
+```bash
+cp deploy/sils-backup.service deploy/sils-backup.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now sils-backup.timer
+systemctl start sils-backup   # take one now; check it with: journalctl -u sils-backup
+```
+
+The backups are on the same disk as the database, so also copy them somewhere else now and then (for example `scp` them to your laptop). CI backs up a test database, restores it and compares every table's row count on each pull request (`deploy/check-backup.sh`).
+
+### Restoring a backup
+
+`deploy/restore.sh` restores into a new database and refuses to overwrite one that exists. To replace the live database:
+
+```bash
+systemctl stop decision-intelligence
+sudo -u postgres /opt/decision-intelligence/deploy/restore.sh /var/backups/sils/<file>.dump decision_intelligence_restored
+sudo -u postgres psql -c "ALTER DATABASE decision_intelligence RENAME TO decision_intelligence_old" \
+  -c "ALTER DATABASE decision_intelligence_restored RENAME TO decision_intelligence"
+systemctl start decision-intelligence
+```
+
+Drop `decision_intelligence_old` once the restored copy works.
+
 ## Copying an existing database
 
 Importing and extracting a large repository takes hours, so copying a database that already has data is faster:

@@ -45,6 +45,23 @@ jobs:
       - name: Run backend tests
         run: python -m pytest
         working-directory: backend
+      - name: Check that a backup restores
+        run: |
+          python -c "
+          from app.db import crud
+          from app.db.session import SessionLocal
+          from app.models import Decision
+          with SessionLocal() as s:
+              repo = crud.create_repository(s, full_name='a/b', html_url='https://github.com/a/b')
+              s.add(Decision(repository_id=repo.id, title='t', context='', decision='d', status='accepted', extraction_model='ci', embedding=[0.1] * 384))
+              s.commit()
+          "
+          ../deploy/check-backup.sh ci_test ci
+        working-directory: backend
+        env:
+          PGHOST: localhost
+          PGUSER: ci
+          PGPASSWORD: ci
 
   frontend:
     runs-on: ubuntu-latest
