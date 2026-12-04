@@ -6,6 +6,8 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
+from app.core.config import Settings
+from app.generation import llm
 from app.generation.llm import LanguageModelError, OllamaModel, generate_validated
 
 Handler = Callable[[httpx.Request], httpx.Response]
@@ -82,3 +84,11 @@ def test_slow_ollama_is_not_reported_as_stopped() -> None:
 
     with pytest.raises(LanguageModelError, match="took too long"):
         generate_validated(ollama(handler), "s", "p", Answer)
+
+
+def test_timeout_comes_from_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings(_env_file=None, ollama_timeout=42)
+    monkeypatch.setattr(llm, "get_settings", lambda: settings)
+    model = llm.get_language_model()
+    assert isinstance(model, OllamaModel)
+    assert model._http.timeout.read == 42

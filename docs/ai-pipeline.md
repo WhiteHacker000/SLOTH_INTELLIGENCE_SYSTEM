@@ -12,7 +12,7 @@ Steps 1 to 6 are implemented. Evaluation is planned.
 
 ## Model configuration
 
-`GEMMA_MODEL` configures the Ollama chat model. `EMBEDDING_MODEL` configures embeddings separately.
+`GEMMA_MODEL` configures the Ollama chat model. `EMBEDDING_MODEL` configures embeddings separately. `OLLAMA_TIMEOUT` is how many seconds to wait for one answer (default 300); on a 2-core CPU one thread can take two minutes.
 
 Set up Gemma with `ollama pull gemma3:4b` (about 3.4 GB). It uses about 3.5 GB of memory while loaded.
 

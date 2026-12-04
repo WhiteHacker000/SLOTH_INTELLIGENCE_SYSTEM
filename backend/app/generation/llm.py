@@ -34,7 +34,7 @@ class OllamaModel:
         base_url: str,
         model: str,
         *,
-        timeout: float = 120.0,
+        timeout: float = 300.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.model = model
@@ -104,4 +104,6 @@ def generate_validated(
 @lru_cache
 def get_language_model() -> LanguageModel:
     settings = get_settings()
-    return OllamaModel(settings.ollama_base_url, settings.gemma_model)
+    return OllamaModel(
+        settings.ollama_base_url, settings.gemma_model, timeout=settings.ollama_timeout
+    )

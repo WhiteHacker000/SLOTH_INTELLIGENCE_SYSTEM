@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     github_api_base_url: str = "https://api.github.com"
     ollama_base_url: str = "http://localhost:11434"
     gemma_model: str = "gemma3:4b"
+    # Gemma on a 2-core CPU can take two minutes on one thread, longer when busy.
+    ollama_timeout: float = 300.0
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     # Production only: folder of the built frontend, served from "/".
     frontend_dist: Path | None = None
