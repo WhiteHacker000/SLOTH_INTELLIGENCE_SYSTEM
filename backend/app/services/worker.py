@@ -5,21 +5,25 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.logging import log_context
 from app.core.metrics import JOB_SECONDS, JOBS
 from app.db.session import SessionLocal
+from app.github_app.auth import get_app_auth
 from app.models import Job, JobKind, JobStatus
-from app.services import jobs
+from app.services import housekeeping, jobs
 from app.services.decisions import run_extraction
 from app.services.repositories import run_sync
 
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 2.0
+HOUSEKEEPING_SECONDS = 3600
 Handler = Callable[[Job, str | None], None]
 SessionFactory = Callable[[], AbstractContextManager[Session]]
 
@@ -90,6 +94,30 @@ def _work(kind: JobKind, stop: threading.Event) -> None:
             stop.wait(POLL_SECONDS)
 
 
+def run_housekeeping(session_factory: SessionFactory = SessionLocal) -> None:
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        deleted = housekeeping.clean_up(session, now)
+        session.commit()
+        logger.info("Housekeeping deleted %s", deleted)
+        app_auth = get_app_auth(get_settings())
+        if app_auth is not None:
+            # Looks back two runs, so a late run misses nothing; each failed
+            # delivery is still resent only once.
+            since = now - timedelta(seconds=2 * HOUSEKEEPING_SECONDS)
+            count = housekeeping.redeliver_failed(session, app_auth, since)
+            logger.info("Asked GitHub to redeliver %d failed webhooks", count)
+
+
+def _housekeep(stop: threading.Event) -> None:
+    while not stop.is_set():
+        try:
+            run_housekeeping()
+        except Exception:
+            logger.exception("Housekeeping failed; trying again next hour")
+        stop.wait(HOUSEKEEPING_SECONDS)
+
+
 def start_worker() -> threading.Event:
     """Start one worker thread per job kind. Set the returned event to stop them.
 
@@ -104,10 +132,10 @@ def start_worker() -> threading.Event:
         logger.exception("Could not requeue interrupted jobs")
     stop = threading.Event()
     _threads.clear()
-    for kind in JobKind:
-        thread = threading.Thread(
-            target=_work, args=(kind, stop), name=f"{kind}-worker", daemon=True
-        )
+    targets = [(_work, (kind, stop), f"{kind}-worker") for kind in JobKind]
+    targets.append((_housekeep, (stop,), "housekeeping"))
+    for target, args, name in targets:
+        thread = threading.Thread(target=target, args=args, name=name, daemon=True)
         thread.start()
         _threads.append(thread)
     return stop

@@ -78,3 +78,22 @@ def test_a_refusal_raises() -> None:
 
     with pytest.raises(AppAuthFailed, match="404"):
         AppAuth("123", PEM, http=http).installation_token(42)
+
+
+def test_app_requests_are_signed_as_the_app() -> None:
+    http, calls = github(timedelta(hours=1), status=200)
+
+    AppAuth("123", PEM, http=http).app_request("GET", "/app/hook/deliveries")
+
+    token = calls[0].headers["Authorization"].removeprefix("Bearer ")
+    assert jwt.decode(token, KEY.public_key(), algorithms=["RS256"])["iss"] == "123"
+    assert calls[0].url.path == "/app/hook/deliveries"
+
+
+def test_app_requests_raise_when_github_is_unreachable() -> None:
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    http = httpx.Client(transport=httpx.MockTransport(down))
+    with pytest.raises(AppAuthFailed, match="Could not reach GitHub"):
+        AppAuth("123", PEM, http=http).app_request("GET", "/app/hook/deliveries")

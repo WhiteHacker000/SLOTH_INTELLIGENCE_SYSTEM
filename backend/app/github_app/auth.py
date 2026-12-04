@@ -1,6 +1,7 @@
 import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 import jwt
@@ -52,6 +53,21 @@ class AppAuth:
             "iss": self.app_id,
         }
         return jwt.encode(claims, self.private_key, algorithm="RS256")
+
+    def app_request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        """A request made as the App itself, such as listing its deliveries."""
+        try:
+            return self.http.request(
+                method,
+                f"{self.api_base_url}{path}",
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "Authorization": f"Bearer {self.app_jwt()}",
+                },
+                **kwargs,
+            )
+        except httpx.HTTPError as error:
+            raise AppAuthFailed(f"Could not reach GitHub: {error}") from error
 
     def installation_token(self, installation_id: int) -> str:
         with self._lock:

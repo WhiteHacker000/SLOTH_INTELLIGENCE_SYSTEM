@@ -41,6 +41,8 @@ With the backend running, open the App's Advanced tab and redeliver the `ping` e
 
 Each delivery's signature is checked against the secret, and its ID is recorded so a redelivery is skipped. If GitHub cannot be reached while handling one, the endpoint returns `503` and does not record it, so redelivering it from the Advanced tab runs it again.
 
+The worker does this by itself every hour: it asks GitHub for the App's latest 100 deliveries and redelivers, once each, those from the last two hours that failed with a timeout or a 5xx. Deliveries refused with a 4xx, such as a bad signature, are not retried because they would fail again. The same hourly run deletes expired sign-in sessions, and delivery IDs and finished jobs older than 30 days.
+
 ## Reviewing decisions
 
 Gemma can misread a thread, so people who can push to a repository can check what it extracted. Sign in to the web app, select the repository and use the buttons under each decision:
