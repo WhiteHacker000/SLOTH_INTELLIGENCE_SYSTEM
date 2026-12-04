@@ -1,4 +1,6 @@
 fastapi>=0.115,<1
+# 1.46 changed get_logger() and breaks FastAPI's built-in telemetry.
+opentelemetry-api<1.46
 uvicorn>=0.30,<1
 pydantic-settings>=2.6,<3
 sqlalchemy>=2.0,<3
