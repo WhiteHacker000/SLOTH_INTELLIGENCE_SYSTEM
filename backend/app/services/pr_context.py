@@ -23,11 +23,14 @@ def pull_request_context(
     title: str = "",
     body: str = "",
     limit: int = 5,
+    only_confirmed: bool = False,
 ) -> PullRequestContext:
     """Past decisions about the files a pull request changes, or its topic."""
     text = f"{title}\n{body[:MAX_DESCRIPTION_CHARS]}".strip()
     vector = _embed(session, embedder, repository, text) if text else None
-    ranked = related_decisions(session, repository.id, files, limit, vector)
+    ranked = related_decisions(
+        session, repository.id, files, limit, vector, only_confirmed
+    )
     reads = {
         d.id: d
         for d in list_decisions(session, repository, [m.decision_id for m, _ in ranked])

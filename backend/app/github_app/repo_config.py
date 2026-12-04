@@ -19,6 +19,8 @@ class RepoConfig(BaseModel):
     comments: bool = True
     # Changed files matching these patterns are left out when matching.
     ignore_paths: list[str] = Field(default=[], max_length=50)
+    # Cite only decisions a maintainer confirmed, not unreviewed ones.
+    only_confirmed: bool = False
 
     def keeps(self, path: str) -> bool:
         return not any(fnmatch(path, pattern) for pattern in self.ignore_paths)

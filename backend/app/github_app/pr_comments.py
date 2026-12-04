@@ -10,7 +10,7 @@ from app.db import crud
 from app.github_app.activity import on_activity
 from app.github_app.context import AppContext
 from app.github_app.repo_config import load_config
-from app.schemas.decisions import RelatedDecision
+from app.schemas.decisions import RelatedDecision, ReviewState
 from app.services.pr_context import pull_request_context
 
 # The same marker as the old GitHub Action, so its comment is reused.
@@ -60,7 +60,13 @@ def _comment(session: Session, payload: dict[str, Any], ctx: AppContext) -> str:
         )
     title, description = (pr.get("title") or "")[:300], pr.get("body") or ""
     context = pull_request_context(
-        session, ctx.embedder, repository, files, title, description
+        session,
+        ctx.embedder,
+        repository,
+        files,
+        title,
+        description,
+        only_confirmed=config.only_confirmed,
     )
     body = render(context.decisions)
     if existing:
@@ -92,6 +98,11 @@ def render(related: list[RelatedDecision]) -> str | None:
         files = ", ".join(f"`{clean(f, 120)}`" for f in item.matched_files[:3])
         lines.append(f"**{clean(d.title, 120)}**" + (f" · {files}" if files else ""))
         lines.append(f"> {clean(d.decision)}")
+        lines.append(
+            "- ✓ Confirmed by maintainers"
+            if d.review is ReviewState.CONFIRMED
+            else "- Not reviewed yet"
+        )
         if d.rationale:
             lines.append(f"- Why: {clean('; '.join(d.rationale[:2]))}")
         for alt in d.alternatives[:2]:

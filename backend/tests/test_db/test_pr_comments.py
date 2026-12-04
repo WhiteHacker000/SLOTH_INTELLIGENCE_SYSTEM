@@ -10,7 +10,12 @@ from app.github_app import pr_comments
 from app.github_app.context import AppContext
 from app.github_app.pr_comments import MARKER, on_pull_request, render
 from app.ingestion.github_client import RepositoryNotFound
-from app.schemas.decisions import DecisionRead, PullRequestContext, RelatedDecision
+from app.schemas.decisions import (
+    DecisionRead,
+    PullRequestContext,
+    RelatedDecision,
+    ReviewState,
+)
 
 DECISION = RelatedDecision(
     decision=DecisionRead(
@@ -59,8 +64,8 @@ def setup(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
     )
     state: dict[str, Any] = {"comments": [], "writes": [], "found": [DECISION]}
 
-    def context(session, embedder, repository, files, *rest):  # noqa: ANN001, ANN202
-        state["files"] = files
+    def context(session, embedder, repository, files, *rest, **options):  # noqa: ANN001, ANN003, ANN202
+        state["files"], state["options"] = files, options
         return PullRequestContext(repository_full_name="o/r", decisions=state["found"])
 
     monkeypatch.setattr(pr_comments, "pull_request_context", context)
@@ -148,3 +153,19 @@ def test_a_broken_sils_yml_is_ignored(db_session: Session, setup: dict) -> None:
     setup["config"] = "comments: [not a bool\n"
 
     assert on_pull_request(db_session, opened(), setup["ctx"]).endswith("commented")
+
+
+def test_sils_yml_can_cite_only_confirmed(db_session: Session, setup: dict) -> None:
+    setup["config"] = "only_confirmed: true\n"
+
+    on_pull_request(db_session, opened(), setup["ctx"])
+
+    assert setup["options"] == {"only_confirmed": True}
+
+
+def test_the_comment_says_whether_maintainers_confirmed() -> None:
+    confirmed = DECISION.model_copy(deep=True)
+    confirmed.decision.review = ReviewState.CONFIRMED
+
+    assert "Not reviewed yet" in render([DECISION])
+    assert "Confirmed by maintainers" in render([confirmed])
