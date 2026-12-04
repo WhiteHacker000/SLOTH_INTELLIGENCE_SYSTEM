@@ -2,10 +2,11 @@
 # Set up SilS on a fresh Ubuntu 24.04 server (x86 or ARM), or bring one up to
 # date. Safe to run again: existing secrets, data and settings are kept.
 #
-#   sudo DOMAIN=sils.example.com bash deploy/install.sh
+#   sudo DOMAIN=sils.example.com bash deploy/install.sh [--with-monitoring]
 #
 # DOMAIN can be <ip-with-dashes>.sslip.io when you have no domain.
-# Optional: REPO_URL and BRANCH choose what to install.
+# Optional: REPO_URL and BRANCH choose what to install. --with-monitoring
+# also installs Prometheus and Grafana (see docs/monitoring.md).
 set -euo pipefail
 
 APP_DIR=/opt/decision-intelligence
@@ -15,6 +16,13 @@ BRANCH="${BRANCH:-main}"
 DOMAIN="${DOMAIN:-}"
 ENV_FILE="$APP_DIR/.env"
 DB=decision_intelligence
+MONITORING=""
+for arg in "$@"; do
+  case $arg in
+    --with-monitoring) MONITORING=1 ;;
+    *) echo "Unknown option: $arg" >&2; exit 1 ;;
+  esac
+done
 
 step() { printf '\n==> %s\n' "$*"; }
 as_app() { sudo -u "$APP_USER" -H "$@"; }
@@ -136,6 +144,18 @@ systemctl enable decision-intelligence sils-worker
 systemctl restart decision-intelligence sils-worker
 sed "s/your-domain.example/$DOMAIN/" "$APP_DIR/deploy/Caddyfile" > /etc/caddy/Caddyfile
 systemctl reload-or-restart caddy
+
+step "Nightly backups"
+# backup.sh runs as postgres, which cannot create folders under /var/backups.
+install -d -o postgres -g postgres -m 700 /var/backups/sils
+cp "$APP_DIR"/deploy/sils-backup.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now sils-backup.timer
+
+if [[ -n $MONITORING ]]; then
+  step "Monitoring"
+  bash "$APP_DIR/deploy/install-monitoring.sh"
+fi
 
 step "Checking"
 status=""

@@ -22,7 +22,10 @@ cd "$APP_DIR/frontend"
 as_app npm ci --no-audit --no-fund
 as_app npm run build
 
-cp "$APP_DIR"/deploy/{decision-intelligence,sils-worker}.service /etc/systemd/system/
+cp "$APP_DIR"/deploy/{decision-intelligence,sils-worker}.service \
+  "$APP_DIR"/deploy/sils-backup.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 systemctl restart decision-intelligence sils-worker
+# Refresh the Prometheus config and dashboard if monitoring is installed.
+[[ ! -d /etc/grafana ]] || bash "$APP_DIR/deploy/install-monitoring.sh"
 echo "Updated to $(as_app git -C "$APP_DIR" log -1 --format='%h %s')"

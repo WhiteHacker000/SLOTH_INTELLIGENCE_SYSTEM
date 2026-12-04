@@ -13,22 +13,13 @@ Files in `deploy/monitoring/`:
 
 ## On the server
 
-Both stay on `127.0.0.1`, so nothing new is open to the internet.
+Both stay on `127.0.0.1`, so nothing new is open to the internet. Install them with `install.sh --with-monitoring`, or on its own:
 
 ```bash
-apt install -y prometheus
-cp deploy/monitoring/prometheus.yml /etc/prometheus/prometheus.yml
-echo 'ARGS="--web.listen-address=127.0.0.1:9090"' > /etc/default/prometheus
-systemctl restart prometheus
-
-# Grafana from its own APT repository: https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/
-cp deploy/monitoring/grafana/datasources/prometheus.yml /etc/grafana/provisioning/datasources/sils.yml
-cp deploy/monitoring/grafana/dashboards/provider.yml /etc/grafana/provisioning/dashboards/sils.yml
-mkdir -p /var/lib/grafana/dashboards/sils
-cp deploy/monitoring/grafana/dashboards/sils.json /var/lib/grafana/dashboards/sils/
-sed -i 's/^;http_addr =.*/http_addr = 127.0.0.1/' /etc/grafana/grafana.ini
-systemctl enable --now grafana-server
+sudo bash /opt/decision-intelligence/deploy/install-monitoring.sh
 ```
+
+It installs Prometheus from Ubuntu and Grafana from [its own APT repository](https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/), and copies the files above into place. Run it again to pick up changes; `update.sh` does that for you.
 
 Open Grafana through an SSH tunnel, then sign in with `admin` / `admin` and set a new password:
 
@@ -36,7 +27,7 @@ Open Grafana through an SSH tunnel, then sign in with `admin` / `admin` and set 
 ssh -L 3000:127.0.0.1:3000 root@SERVER   # then open http://localhost:3000
 ```
 
-The dashboard is read from the file, so after changing `sils.json` copy it again; Grafana picks it up within a minute.
+The dashboard is read from the file; after changing `sils.json`, run the script again or `update.sh`.
 
 ## Trying it locally
 
