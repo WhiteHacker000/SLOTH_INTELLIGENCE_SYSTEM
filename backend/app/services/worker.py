@@ -30,6 +30,7 @@ def _extract(job: Job, _: str | None) -> None:
 
 
 HANDLERS: dict[JobKind, Handler] = {JobKind.SYNC: _sync, JobKind.EXTRACT: _extract}
+_threads: list[threading.Thread] = []
 
 
 def queue_sync(
@@ -94,8 +95,23 @@ def start_worker() -> threading.Event:
     except Exception:
         logger.exception("Could not requeue interrupted jobs")
     stop = threading.Event()
+    _threads.clear()
     for kind in JobKind:
-        threading.Thread(
+        thread = threading.Thread(
             target=_work, args=(kind, stop), name=f"{kind}-worker", daemon=True
-        ).start()
+        )
+        thread.start()
+        _threads.append(thread)
     return stop
+
+
+def worker_status(expected: bool) -> str:
+    """'running', 'stopped' if a thread died, or 'off' when run elsewhere.
+
+    Threads are checked rather than a heartbeat, since one extraction can
+    keep a thread busy for minutes.
+    """
+    if not expected:
+        return "off"
+    alive = _threads and all(t.is_alive() for t in _threads)
+    return "running" if alive else "stopped"

@@ -3,6 +3,8 @@
 ## Implemented
 
 - `GET /api/v1/health` returns `{"status": "ok"}`. It reports process health only; it does not probe PostgreSQL, GitHub, or Ollama.
+- `GET /api/v1/health/ready` checks what works right now: `database`, `ollama` (reachable with the Gemma model pulled), `embeddings` (installed) and `worker` (`running`, `stopped`, or `off` when `RUN_JOB_WORKER=false`), plus `queue`, the queued jobs by kind.
+  - `status` is `ready`, `degraded` (up, but something above is not working) or `unavailable` with `503` when the database cannot be reached.
 - Sign-in with GitHub, through the SilS GitHub App. Off until `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` and `TOKEN_ENCRYPTION_KEY` are set.
   - `GET /api/v1/auth/login` sends the browser to GitHub with a random `state`, also kept in a short-lived cookie.
   - `GET /api/v1/auth/callback` is where GitHub sends the browser back. The `state` must match the cookie, or it returns `400`. It then signs the user in and redirects to `APP_URL`. `502` if GitHub refuses the code.
