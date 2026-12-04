@@ -4,7 +4,7 @@ SilS runs as one GitHub App, **silsbot**, owned by the SilSapp organization. Mai
 
 - imports and syncs each repository it is installed on, with no size limit, using the App's own token;
 - syncs again when issues, pull requests, reviews or comments change, with bursts of events sharing one sync;
-- comments on pull requests with related past decisions, and edits the same comment on later pushes.
+- comments on pull requests with related past decisions, and edits the same comment on later pushes. Each decision says whether maintainers confirmed it, and rejected ones are never cited.
 
 Private repositories are skipped. Uninstalling unlinks the repositories but keeps their imported decisions searchable.
 
@@ -41,6 +41,16 @@ With the backend running, open the App's Advanced tab and redeliver the `ping` e
 
 Each delivery's signature is checked against the secret, and its ID is recorded so a redelivery is skipped. If GitHub cannot be reached while handling one, the endpoint returns `503` and does not record it, so redelivering it from the Advanced tab runs it again.
 
+## Reviewing decisions
+
+Gemma can misread a thread, so people who can push to a repository can check what it extracted. Sign in to the web app, select the repository and use the buttons under each decision:
+
+- **Confirm** marks it as right.
+- **Reject** marks it as wrong. Rejected decisions are left out of the list (the Rejected filter shows them) and silsbot never cites them.
+- **Edit** corrects the title, decision or reasons. Saving also confirms it.
+
+Reviewed decisions are kept if a thread is extracted again.
+
 ## Repository settings
 
 Maintainers can add `.github/sils.yml` to their repository:
@@ -48,6 +58,9 @@ Maintainers can add `.github/sils.yml` to their repository:
 ```yaml
 # Comment on pull requests with related decisions (default: true).
 comments: true
+# Cite only decisions a maintainer confirmed (default: false, which also cites
+# unreviewed ones, marked "Not reviewed yet").
+only_confirmed: false
 # Changed files to leave out when matching. Shell-style patterns, where * also
 # matches across folders.
 ignore_paths:

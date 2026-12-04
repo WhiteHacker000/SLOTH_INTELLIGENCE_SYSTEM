@@ -18,6 +18,7 @@ LLMs invent things, so the pipeline checks the model instead of trusting it:
 
 - Every evidence quote must appear word for word in the message it cites, or it is dropped. A decision with no real quote is not saved.
 - A decision found only in the opening post is kept as `proposed`, never `accepted`, since nobody else has agreed to it yet.
+- Maintainers can confirm, correct or reject each decision. Rejected ones are never cited on pull requests.
 - Model output must match a JSON schema and is validated again with Pydantic. Bad output is retried once.
 - Discussion text is passed to the model as data, with an instruction to ignore any commands inside it.
 - Questions with no evidence above a similarity threshold get an "insufficient evidence" reply without calling the model. Answer citations that point to sources the model was not given are removed.

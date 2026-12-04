@@ -9,7 +9,7 @@ Models live in `backend/app/models/entities.py`. Migrations live in `backend/mig
 | `comments` | Issue comments, PR review comments, and PR reviews | `kind`, `github_id` (unique per kind), `author`, `source_url`, and for review comments `path`, `line`, `commit_sha` |
 | `discussion_files` | Files a pull request changed | `discussion_id`, `path` (unique per PR), `status`, `additions`, `deletions` |
 | `document_chunks` | Searchable text with its embedding | `discussion_id`, `comment_id` (NULL for the issue/PR body), `ordinal`, `source_url`, `embedding vector(384)` |
-| `decisions` | An extracted technical decision | `title`, `decision`, `rationale`, `alternatives`, `trade_offs`, `status`, `confidence`, `extraction_model` |
+| `decisions` | An extracted technical decision | `title`, `decision`, `rationale`, `alternatives`, `trade_offs`, `status`, `confidence`, `extraction_model`, `review` (`unreviewed`, `confirmed` or `rejected`), `reviewed_by`, `reviewed_at` |
 | `decision_evidence` | Links a decision to the discussion or comment that supports it | `decision_id`, `discussion_id`, `comment_id`, `excerpt`, `source_url` |
 | `jobs` | Syncs and extractions waiting for the background worker | `repository_id`, `kind`, `status`, `attempts`, `run_after`, `last_error` |
 

@@ -25,9 +25,13 @@
   - Check progress with `GET /api/v1/repositories/{id}`. Counts update while the sync runs, since progress is saved every 100 rows.
   - `sync_status` is one of `never_synced`, `running`, `paused`, `failed`, `synced`. `paused` means the rate limit ran out: `last_sync_error` asks for a token and the next sync continues from the last checkpoint.
 - `GET /api/v1/repositories/{id}/decisions` lists extracted decisions with `decision`, `rationale`, `alternatives` and `evidence` (quote plus GitHub link).
+  - `review` is `unreviewed`, `confirmed` or `rejected`, with `reviewed_by` (a GitHub login, or `admin` for the admin key).
   - `code` lists the files the decision touched: files changed by the PRs its evidence comes from, and lines that review comments used as evidence point at. Each has a GitHub link; lines link to the exact commit.
 - `POST /api/v1/repositories/{id}/extract` queues Gemma on the 15 most-discussed threads not processed yet, and returns `202` with how many threads it picked. Run it again for the next 15. Each thread takes about 15 seconds. While an extraction is queued or running it returns `threads: 0` and "Extraction is already running". If Ollama fails, the job is retried later and skips threads already done.
   - With sign-in on, only users who can push to the repository on GitHub can run it (`403` otherwise). GitHub is asked with the user's token, and the answer is kept for 5 minutes.
+- `PATCH /api/v1/repositories/{id}/decisions/{decision_id}` records a maintainer's review and returns the updated decision.
+  - Body: `{"review": "confirmed"}` or `{"review": "rejected"}`, and/or corrected `title`, `decision` and `rationale`. Correcting the text also confirms the decision and clears its embedding, which is rebuilt the next time it is needed.
+  - Needs push access to the repository or the admin key (`403` otherwise). `404` if the decision is not in that repository.
 - `POST /api/v1/search` returns the discussion chunks closest in meaning to a question.
   - Body: `{"query": "Why was X rejected?", "repository_full_name": "owner/name", "source_types": ["issue", "review"], "limit": 5}`. Only `query` is required; `limit` is 1 to 20.
   - Each result has its text, `similarity` (0 to 1), `source_url`, `source_type`, issue or PR number and title, author and time.
@@ -43,6 +47,7 @@
   - Body: `{"repository_full_name": "owner/name", "files": ["src/cache.py"], "title": "...", "body": "...", "limit": 5}`. `files` takes up to 300 paths; `title` and `body` are optional.
   - A decision scores 1 for each file it touched that the PR also changes, and 0.3 for each file in the same folder.
   - With a title or body, decisions whose meaning is close to it (cosine similarity of at least 0.70) also match, adding the similarity to their score. Decisions get their embedding the first time this runs. Without the embedding model installed, matching uses files only.
+  - Decisions maintainers rejected never match.
   - Results are best first, with `matched_files`, `similarity` and the full decision.
   - Errors: `404` unknown repository.
 - `POST /api/v1/webhooks/github` receives events from the SilS GitHub App. Off (`503`) until `GITHUB_WEBHOOK_SECRET` is set.
