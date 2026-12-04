@@ -70,6 +70,8 @@ journalctl -u decision-intelligence -o cat | grep '"request_id": "abc123"'
 
 Check `/api/v1/health/ready` to see whether the database, Ollama, embeddings and worker are working.
 
+Prometheus metrics are at `http://127.0.0.1:8000/metrics` on the server. The Caddyfile refuses `/metrics` from outside; keep that line if you change it. See `docs/api-design.md` for the list.
+
 ## Copying an existing database
 
 Importing and extracting a large repository takes hours, so copying a database that already has data is faster:

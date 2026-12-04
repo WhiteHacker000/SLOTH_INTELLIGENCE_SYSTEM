@@ -2,6 +2,7 @@
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from uuid import UUID
@@ -9,8 +10,9 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.core.logging import log_context
+from app.core.metrics import JOB_SECONDS, JOBS
 from app.db.session import SessionLocal
-from app.models import Job, JobKind
+from app.models import Job, JobKind, JobStatus
 from app.services import jobs
 from app.services.decisions import run_extraction
 from app.services.repositories import run_sync
@@ -32,6 +34,7 @@ def _extract(job: Job, _: str | None) -> None:
 
 HANDLERS: dict[JobKind, Handler] = {JobKind.SYNC: _sync, JobKind.EXTRACT: _extract}
 _threads: list[threading.Thread] = []
+OUTCOMES = {JobStatus.QUEUED: "retry", JobStatus.FAILED: "failed"}
 
 
 def queue_sync(
@@ -62,6 +65,7 @@ def run_next_job(
             return False
         session.commit()
         error = None
+        start = time.perf_counter()
         with log_context(job_id=job.id, job_kind=job.kind):
             try:
                 handlers[job.kind](job, jobs.token_for(job))
@@ -70,6 +74,8 @@ def run_next_job(
                 error = str(exc) or type(exc).__name__
             jobs.finish(session, job, error)
         session.commit()
+        JOB_SECONDS.labels(job.kind).observe(time.perf_counter() - start)
+        JOBS.labels(job.kind, OUTCOMES.get(job.status, "done")).inc()
     return True
 
 

@@ -1,4 +1,5 @@
 import logging
+import time
 from collections import defaultdict
 from datetime import UTC, datetime
 from uuid import UUID
@@ -7,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.metrics import THREAD_SECONDS
 from app.db.session import SessionLocal
 from app.extraction.extractor import extract_decisions
 from app.generation.llm import (
@@ -117,13 +119,18 @@ def run_extraction(discussion_ids: list[UUID]) -> None:
             discussion = session.get(Discussion, discussion_id)
             if discussion is None or discussion.decisions_extracted_at is not None:
                 continue
+            start, outcome = time.perf_counter(), "extracted"
             try:
                 extract_decisions(session, model, model_name, discussion)
             except InvalidModelOutput as error:
                 logger.warning("Skipped thread #%d: %s", discussion.number, error)
                 session.rollback()
+                outcome = "skipped"
             except LanguageModelError:
                 session.rollback()
+                outcome = "model_error"
                 raise
+            finally:
+                THREAD_SECONDS.labels(outcome).observe(time.perf_counter() - start)
             discussion.decisions_extracted_at = datetime.now(UTC)
             session.commit()

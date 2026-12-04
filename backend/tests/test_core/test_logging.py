@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.core.logging import configure_logging, log_context
 from app.main import app
-from app.models import JobKind
+from app.models import JobKind, JobStatus
 from app.services import worker
 
 
@@ -79,7 +79,7 @@ def test_a_safe_request_id_is_kept_and_others_replaced() -> None:
 
 
 def test_job_logs_name_the_job(json_logs: Callable) -> None:
-    job = SimpleNamespace(id="job-1", kind=JobKind.SYNC)
+    job = SimpleNamespace(id="job-1", kind=JobKind.SYNC, status=JobStatus.DONE)
 
     @contextmanager
     def session() -> Iterator[MagicMock]:

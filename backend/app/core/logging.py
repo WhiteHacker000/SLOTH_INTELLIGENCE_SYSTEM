@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from typing import Any, TextIO
 from uuid import uuid4
 
+from app.core.metrics import REQUEST_SECONDS, REQUESTS, route_label
+
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s%(context)s"
 
 # IDs that tie log lines together: a request, a webhook delivery or a job.
@@ -98,7 +100,11 @@ class RequestLogMiddleware:
             try:
                 await self.app(scope, receive, send_with_id)
             finally:
-                ms = round((time.perf_counter() - start) * 1000, 1)
+                seconds = time.perf_counter() - start
+                route = route_label(scope)
+                REQUESTS.labels(scope["method"], route, status).inc()
+                REQUEST_SECONDS.labels(scope["method"], route).observe(seconds)
+                ms = round(seconds * 1000, 1)
                 fields = {
                     "method": scope["method"],
                     "path": scope["path"],

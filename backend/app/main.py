@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.logging import RequestLogMiddleware, configure_logging
+from app.core.metrics import metrics_endpoint, register_queue_collector
 from app.services.worker import start_worker
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,8 @@ def create_app() -> FastAPI:
     )
     application.add_middleware(RequestLogMiddleware)
     application.include_router(api_router, prefix="/api/v1")
+    # Blocked from outside by Caddy; only the server's Prometheus reads it.
+    application.add_route("/metrics", metrics_endpoint, include_in_schema=False)
     if settings.frontend_dist:
         # Mounted last so /api routes always win.
         application.mount(
@@ -62,3 +65,4 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+register_queue_collector()

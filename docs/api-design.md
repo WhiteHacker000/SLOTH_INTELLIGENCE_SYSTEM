@@ -60,6 +60,11 @@
 - `GET /api/v1/admin` returns `key_required` and `key_valid` for the `X-Admin-Key` header sent, so the UI knows whether to show import and extract controls.
 - When `ADMIN_API_KEY` is set, registering, syncing and extracting need it in the `X-Admin-Key` header, else they return `401`.
 - Search and ask allow `QUESTIONS_PER_MINUTE` requests per client IP (default 10), then return `429` with a `Retry-After` header. Limits are kept in memory, so they reset on restart.
+- `GET /metrics` serves Prometheus metrics. It is outside `/api/v1` and Caddy refuses it from outside, so only the server's own Prometheus can read it at `127.0.0.1:8000/metrics`.
+  - `sils_http_requests_total` and `sils_http_request_seconds` by method, route template and status.
+  - `sils_jobs_total` by kind and outcome (`done`, `retry`, `failed`), `sils_job_seconds` by kind, and `sils_jobs_queued` by kind (counted when scraped).
+  - `sils_webhook_deliveries_total` by event and result (`handled`, `duplicate`, `ignored`, `retry_later`, `invalid_signature`). Unknown events are counted as `other`.
+  - `sils_extraction_thread_seconds`: Gemma's time per thread, by outcome (`extracted`, `skipped`, `model_error`).
 - FastAPI generates OpenAPI at `/openapi.json` and interactive docs at `/docs`.
 
 ## Planned API areas

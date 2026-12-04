@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.logging import log_context
+from app.core.metrics import WEBHOOKS
 from app.db.session import get_session
 from app.embeddings.embedder import Embedder, get_embedder
 from app.github_app import webhooks
@@ -54,7 +55,9 @@ async def github_webhook(
     body = await request.body()
     secret = settings.github_webhook_secret.get_secret_value()
     if not webhooks.signature_valid(secret, body, signature):
+        WEBHOOKS.labels("unknown", "invalid_signature").inc()
         raise HTTPException(401, "Invalid signature")
+    label = event if event in webhooks.HANDLERS else "other"
     try:
         payload = json.loads(body)
     except ValueError:
@@ -66,5 +69,9 @@ async def github_webhook(
                 webhooks.handle, session, delivery_id, event, payload, ctx
             )
     except AppAuthFailed as error:
+        WEBHOOKS.labels(label, "retry_later").inc()
         raise HTTPException(503, f"{error}. Redeliver this event later.") from None
+    WEBHOOKS.labels(
+        label, status if status in ("duplicate", "ignored") else "handled"
+    ).inc()
     return {"status": status}
