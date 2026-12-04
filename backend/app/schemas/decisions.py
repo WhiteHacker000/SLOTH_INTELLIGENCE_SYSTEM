@@ -11,6 +11,14 @@ class DecisionStatus(StrEnum):
     UNRESOLVED = "unresolved"
 
 
+class ReviewState(StrEnum):
+    """Whether a maintainer has checked what the model extracted."""
+
+    UNREVIEWED = "unreviewed"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+
+
 class RejectedAlternative(BaseModel):
     approach: str
     rejection_reason: str
@@ -65,6 +73,17 @@ class DecisionRead(BaseModel):
     alternatives: list[RejectedAlternative]
     evidence: list[EvidenceRead]
     code: list[CodeReference] = []
+    review: ReviewState = ReviewState.UNREVIEWED
+    reviewed_by: str | None = None
+
+
+class DecisionReview(BaseModel):
+    """A maintainer's verdict, or corrected text (which also confirms it)."""
+
+    review: ReviewState | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    decision: str | None = Field(default=None, min_length=1, max_length=2000)
+    rationale: list[str] | None = Field(default=None, max_length=10)
 
 
 class PullRequestContextRequest(BaseModel):

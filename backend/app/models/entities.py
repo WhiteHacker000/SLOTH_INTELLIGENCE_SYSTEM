@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.schemas.decisions import DecisionStatus
+from app.schemas.decisions import DecisionStatus, ReviewState
 
 EMBEDDING_DIMENSION = 384
 
@@ -211,6 +211,14 @@ class Decision(Base):
     extraction_model: Mapped[str] = mapped_column(String(255))
     # Title and decision text, for matching pull requests by meaning.
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSION))
+    review: Mapped[ReviewState] = mapped_column(
+        _enum_column(ReviewState, "review_state"),
+        default=ReviewState.UNREVIEWED,
+        index=True,
+    )
+    # GitHub login of the maintainer, or "admin" for the admin key.
+    reviewed_by: Mapped[str | None] = mapped_column(String(255))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now
     )

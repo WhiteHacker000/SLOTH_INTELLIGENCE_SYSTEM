@@ -14,7 +14,12 @@ from app.extraction.prompt import (
 )
 from app.generation.llm import LanguageModel, generate_validated
 from app.models import Comment, Decision, DecisionEvidence, Discussion
-from app.schemas.decisions import DecisionExtraction, DecisionStatus, ExtractionResult
+from app.schemas.decisions import (
+    DecisionExtraction,
+    DecisionStatus,
+    ExtractionResult,
+    ReviewState,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +45,12 @@ def extract_decisions(
     previous = select(DecisionEvidence.decision_id).where(
         DecisionEvidence.discussion_id == discussion.id
     )
-    session.execute(delete(Decision).where(Decision.id.in_(previous)))
+    # Decisions a maintainer has reviewed are kept as they are.
+    session.execute(
+        delete(Decision).where(
+            Decision.id.in_(previous), Decision.review == ReviewState.UNREVIEWED
+        )
+    )
 
     by_id = {message.id: message for message in messages}
     saved = []

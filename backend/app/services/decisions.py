@@ -15,7 +15,12 @@ from app.generation.llm import (
     get_language_model,
 )
 from app.models import Comment, Decision, DecisionEvidence, Discussion, Repository
-from app.schemas.decisions import DecisionRead, EvidenceRead
+from app.schemas.decisions import (
+    DecisionRead,
+    DecisionReview,
+    EvidenceRead,
+    ReviewState,
+)
 from app.services.code_links import code_for
 
 logger = logging.getLogger(__name__)
@@ -50,9 +55,31 @@ def list_decisions(
             alternatives=d.alternatives,
             evidence=evidence[d.id],
             code=code.get(d.id, []),
+            review=d.review,
+            reviewed_by=d.reviewed_by,
         )
         for d in decisions
     ]
+
+
+def review_decision(
+    session: Session, decision: Decision, change: DecisionReview, reviewer: str
+) -> None:
+    """Record a maintainer's verdict. Correcting the text also confirms it."""
+    edits = change.model_dump(
+        include={"title", "decision", "rationale"}, exclude_none=True
+    )
+    for field, value in edits.items():
+        setattr(decision, field, value)
+    if "title" in edits or "decision" in edits:
+        # The vector no longer matches the text; it is rebuilt when next needed.
+        decision.embedding = None
+    decision.review = change.review or (
+        ReviewState.CONFIRMED if edits else decision.review
+    )
+    decision.reviewed_by = reviewer
+    decision.reviewed_at = datetime.now(UTC)
+    session.commit()
 
 
 def threads_to_extract(
