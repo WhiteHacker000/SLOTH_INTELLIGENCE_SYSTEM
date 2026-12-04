@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -48,7 +49,9 @@ class Settings(BaseSettings):
     app_url: str = "http://localhost:5173"
 
     model_config = SettingsConfigDict(
-        env_file=REPOSITORY_ROOT / ".env",
+        # SILS_ENV_FILE points elsewhere, as the browser tests do to ignore
+        # a developer's own .env.
+        env_file=os.environ.get("SILS_ENV_FILE", REPOSITORY_ROOT / ".env"),
         env_ignore_empty=True,
         extra="ignore",
     )
