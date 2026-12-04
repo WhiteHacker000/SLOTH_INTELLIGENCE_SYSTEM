@@ -17,6 +17,8 @@ htmlcov/
 node_modules/
 dist/
 coverage/
+test-results/
+playwright-report/
 
 # Editors and operating systems
 .DS_Store

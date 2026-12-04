@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DecisionExplorer } from "../src/features/decisions/DecisionExplorer";
@@ -17,6 +17,8 @@ const decision = {
     },
   ],
   code: [],
+  review: "unreviewed",
+  reviewed_by: null,
 };
 
 function respond(status: number, body: unknown) {
@@ -55,6 +57,76 @@ describe("DecisionExplorer", () => {
     render(<DecisionExplorer repositoryId="r1" />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Repository not found");
+  });
+});
+
+/** Answers the list request with `list`, and a PATCH with `patch` (or `decision` updated by it). */
+function server(list: unknown[], patch?: { status: number; body: unknown }) {
+  const fetch = vi.fn((_url: string, init?: RequestInit) => {
+    if (init?.method !== "PATCH") return Promise.resolve(new Response(JSON.stringify(list)));
+    const body = patch?.body ?? { ...decision, ...JSON.parse(String(init.body)), reviewed_by: "octo" };
+    return Promise.resolve(new Response(JSON.stringify(body), { status: patch?.status ?? 200 }));
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+describe("reviewing decisions", () => {
+  it("shows the review state, and no buttons to visitors", async () => {
+    server([decision]);
+    render(<DecisionExplorer repositoryId="r1" />);
+
+    expect(await screen.findByText("Not reviewed yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+  });
+
+  it("hides rejected decisions unless the Rejected filter is on", async () => {
+    server([decision, { ...decision, id: "d2", decision: "Use tabs.", review: "rejected" }]);
+    render(<DecisionExplorer repositoryId="r1" />);
+
+    await screen.findByText("Stop supporting Python 3.8.");
+    expect(screen.queryByText("Use tabs.")).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Rejected" }));
+    expect(screen.getByText("Use tabs.")).toBeInTheDocument();
+    expect(screen.queryByText("Stop supporting Python 3.8.")).not.toBeInTheDocument();
+  });
+
+  it("lets a maintainer confirm a decision", async () => {
+    const fetch = server([decision]);
+    render(<DecisionExplorer repositoryId="r1" canManage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+
+    expect(await screen.findByText("Confirmed by octo")).toBeInTheDocument();
+    const [url, init] = fetch.mock.calls.at(-1)!;
+    expect(url).toBe("/api/v1/repositories/r1/decisions/d1");
+    expect(init).toMatchObject({ method: "PATCH", body: JSON.stringify({ review: "confirmed" }) });
+  });
+
+  it("saves corrected text", async () => {
+    const fetch = server([decision]);
+    render(<DecisionExplorer repositoryId="r1" canManage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Decision"), { target: { value: "Support 3.9 and later." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and confirm" }));
+
+    expect(await screen.findByRole("heading", { name: "Support 3.9 and later." })).toBeInTheDocument();
+    expect(JSON.parse(String(fetch.mock.calls.at(-1)![1]!.body))).toEqual({
+      title: "Drop 3.8",
+      decision: "Support 3.9 and later.",
+      rationale: ["It reached end of life."],
+    });
+  });
+
+  it("shows why a review was refused and keeps the list", async () => {
+    server([decision], { status: 403, body: { detail: "Only people who can push to a/b can do this" } });
+    render(<DecisionExplorer repositoryId="r1" canManage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("can push to a/b");
+    expect(screen.getByText("Stop supporting Python 3.8.")).toBeInTheDocument();
   });
 });
 

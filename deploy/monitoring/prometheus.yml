@@ -1,0 +1,9 @@
+# Prometheus on the server, reading SilS's metrics over localhost only.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: sils
+    static_configs:
+      # The API, and the worker process (sils-worker.service).
+      - targets: ["127.0.0.1:8000", "127.0.0.1:8001"]

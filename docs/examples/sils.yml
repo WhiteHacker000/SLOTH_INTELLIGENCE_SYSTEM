@@ -1,0 +1,13 @@
+# Copy to .github/sils.yml in your repository. Every setting is optional.
+
+# Comment on pull requests with related past decisions.
+comments: true
+
+# Cite only decisions a maintainer confirmed in the web app. By default,
+# unreviewed decisions are cited too, marked "Not reviewed yet".
+only_confirmed: false
+
+# Changed files to leave out when matching decisions to a pull request.
+ignore_paths:
+  - "docs/*"
+  - "*.lock"

@@ -44,7 +44,12 @@ export interface Decision {
   evidence: { excerpt: string; source_url: string }[];
   /** Files the decision touched; `line` is set when a review comment pointed at one. */
   code: { path: string; line: number | null; url: string }[];
+  /** Whether a maintainer checked what the model extracted. */
+  review: ReviewState;
+  reviewed_by: string | null;
 }
+
+export type ReviewState = "unreviewed" | "confirmed" | "rejected";
 
 export interface Citation {
   content: string;
@@ -65,4 +70,14 @@ export interface AskResponse {
 export interface AdminStatus {
   key_required: boolean;
   key_valid: boolean;
+}
+
+export interface SignedInUser {
+  login: string;
+  avatar_url: string | null;
+}
+
+export interface AuthStatus {
+  sign_in_enabled: boolean;
+  user: SignedInUser | null;
 }

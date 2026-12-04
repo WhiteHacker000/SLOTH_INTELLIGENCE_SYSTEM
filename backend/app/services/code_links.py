@@ -6,11 +6,11 @@ from posixpath import dirname
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, or_, select, union
+from sqlalchemy import ColumnElement, Select, or_, select, union
 from sqlalchemy.orm import Session
 
 from app.models import Comment, Decision, DecisionEvidence, DiscussionFile, Repository
-from app.schemas.decisions import CodeReference
+from app.schemas.decisions import CodeReference, ReviewState
 
 SAME_FILE, SAME_FOLDER = 1.0, 0.3
 # Measured on the dev data: PR titles score below 0.62 against 90% of unrelated
@@ -71,18 +71,21 @@ def related_decisions(
     files: list[str],
     limit: int,
     query_vector: list[float] | None = None,
+    only_confirmed: bool = False,
 ) -> list[tuple[Match, float]]:
     """Decisions that touched the same files or folders, or mean the same thing.
 
-    Returns matches with their score, best first.
+    Decisions maintainers rejected are never returned. Returns matches with
+    their score, best first.
     """
     wanted = set(files)
+    citable = _citable(only_confirmed)
     matches: dict[UUID, Match] = {}
-    for decision_id, path in _file_matches(session, repository_id, files):
+    for decision_id, path in _file_matches(session, repository_id, files, citable):
         matches.setdefault(decision_id, Match(decision_id)).files.append(path)
     if query_vector is not None:
         for decision_id, similarity in _meaning_matches(
-            session, repository_id, query_vector
+            session, repository_id, query_vector, citable
         ):
             matches.setdefault(decision_id, Match(decision_id)).similarity = similarity
     for match in matches.values():
@@ -91,8 +94,14 @@ def related_decisions(
     return [(m, m.score(wanted)) for m in ranked[:limit]]
 
 
+def _citable(only_confirmed: bool) -> ColumnElement[bool]:
+    if only_confirmed:
+        return Decision.review == ReviewState.CONFIRMED
+    return Decision.review != ReviewState.REJECTED
+
+
 def _file_matches(
-    session: Session, repository_id: UUID, files: list[str]
+    session: Session, repository_id: UUID, files: list[str], citable: ColumnElement
 ) -> list[tuple[UUID, str]]:
     if not files:
         return []
@@ -103,6 +112,7 @@ def _file_matches(
         .join(Decision, Decision.id == touched.c.decision_id)
         .where(
             Decision.repository_id == repository_id,
+            citable,
             or_(
                 touched.c.path.in_(files),
                 *(touched.c.path.startswith(f + "/", autoescape=True) for f in folders),
@@ -113,12 +123,16 @@ def _file_matches(
 
 
 def _meaning_matches(
-    session: Session, repository_id: UUID, query_vector: list[float]
+    session: Session,
+    repository_id: UUID,
+    query_vector: list[float],
+    citable: ColumnElement,
 ) -> list[tuple[UUID, float]]:
     distance = Decision.embedding.cosine_distance(query_vector)
     query = select(Decision.id, distance).where(
         Decision.repository_id == repository_id,
         Decision.embedding.is_not(None),
+        citable,
         distance <= 1 - MIN_SIMILARITY,
     )
     return [(d, 1 - dist) for d, dist in session.execute(query)]

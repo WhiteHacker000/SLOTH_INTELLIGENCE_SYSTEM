@@ -18,6 +18,7 @@ LLMs invent things, so the pipeline checks the model instead of trusting it:
 
 - Every evidence quote must appear word for word in the message it cites, or it is dropped. A decision with no real quote is not saved.
 - A decision found only in the opening post is kept as `proposed`, never `accepted`, since nobody else has agreed to it yet.
+- Maintainers can confirm, correct or reject each decision. Rejected ones are never cited on pull requests.
 - Model output must match a JSON schema and is validated again with Pydantic. Bad output is retried once.
 - Discussion text is passed to the model as data, with an instruction to ignore any commands inside it.
 - Questions with no evidence above a similarity threshold get an "insufficient evidence" reply without calling the model. Answer citations that point to sources the model was not given are removed.
@@ -41,7 +42,7 @@ flowchart LR
 
 The backend is one FastAPI app split into modules (ingestion, processing, embeddings, extraction, retrieval, generation). PostgreSQL with pgvector holds both the data and the vectors, so there is no separate vector database. Both models run locally and no data leaves the machine.
 
-More detail: [architecture](docs/architecture.md), [AI pipeline](docs/ai-pipeline.md), [API](docs/api-design.md), [database schema](docs/database-schema.md).
+More detail: [architecture](docs/architecture.md), [AI pipeline](docs/ai-pipeline.md), [API](docs/api-design.md), [database schema](docs/database-schema.md), [sign-in decision](docs/decisions/0001-github-sign-in.md), [GitHub App](docs/github-app.md).
 
 ## Technology
 
@@ -62,7 +63,7 @@ More detail: [architecture](docs/architecture.md), [AI pipeline](docs/ai-pipelin
 
 ### Environment
 
-Copy `.env.example` to `.env` at the repository root and set `DATABASE_URL`. `GITHUB_TOKEN` is optional: public repositories work without it, but a token raises the rate limit from 60 to 5,000 requests an hour. A token can also be pasted in the UI for a single sync; it is not stored.
+Copy `.env.example` to `.env` at the repository root and set `DATABASE_URL`. `GITHUB_TOKEN` is optional: public repositories work without it, but a token raises the rate limit from 60 to 5,000 requests an hour. A token can also be pasted in the UI for a single sync; it is kept encrypted only until that sync finishes.
 
 ### Backend
 

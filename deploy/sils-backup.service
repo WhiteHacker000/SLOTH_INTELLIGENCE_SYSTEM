@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the SilS database
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+ExecStart=/opt/decision-intelligence/deploy/backup.sh

@@ -45,6 +45,66 @@ jobs:
       - name: Run backend tests
         run: python -m pytest
         working-directory: backend
+      - name: Check that a backup restores
+        run: |
+          python -c "
+          from app.db import crud
+          from app.db.session import SessionLocal
+          from app.models import Decision
+          with SessionLocal() as s:
+              repo = crud.create_repository(s, full_name='a/b', html_url='https://github.com/a/b')
+              s.add(Decision(repository_id=repo.id, title='t', context='', decision='d', status='accepted', extraction_model='ci', embedding=[0.1] * 384))
+              s.commit()
+          "
+          ../deploy/check-backup.sh ci_test ci
+        working-directory: backend
+        env:
+          PGHOST: localhost
+          PGUSER: ci
+          PGPASSWORD: ci
+
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      E2E_DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/ci_e2e
+      E2E_PYTHON: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements-dev.txt
+        working-directory: backend
+      - name: Start PostgreSQL with pgvector
+        run: |
+          PG_MAJOR=$(ls /usr/lib/postgresql | sort -n | tail -1)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-${PG_MAJOR}-pgvector"
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "CREATE ROLE ci LOGIN SUPERUSER PASSWORD 'ci'"
+          sudo -u postgres createdb -O ci ci_e2e
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies and Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Run browser tests
+        run: npm run test:e2e
+        working-directory: frontend
+      - name: Keep traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: frontend/test-results
 
   frontend:
     runs-on: ubuntu-latest
