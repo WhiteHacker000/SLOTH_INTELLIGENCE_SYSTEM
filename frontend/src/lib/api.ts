@@ -21,11 +21,11 @@ export function setAdminKey(key: string) {
   adminKey = key;
 }
 
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(path: string, body?: unknown, method?: "PATCH"): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: method ?? (body === undefined ? "GET" : "POST"),
       headers: {
         ...(body !== undefined && { "Content-Type": "application/json" }),
         ...(adminKey && { "X-Admin-Key": adminKey }),

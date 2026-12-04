@@ -90,7 +90,7 @@ export default function App() {
         </h2>
         {selected ? (
           // The key resets the explorer so one repo's decisions never show under another.
-          <DecisionExplorer key={selected.id} repositoryId={selected.id} />
+          <DecisionExplorer key={selected.id} repositoryId={selected.id} canManage={canManage} />
         ) : (
           <p className="text-sm text-slate-600">Select a repository above to see its decisions.</p>
         )}

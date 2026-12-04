@@ -44,7 +44,12 @@ export interface Decision {
   evidence: { excerpt: string; source_url: string }[];
   /** Files the decision touched; `line` is set when a review comment pointed at one. */
   code: { path: string; line: number | null; url: string }[];
+  /** Whether a maintainer checked what the model extracted. */
+  review: ReviewState;
+  reviewed_by: string | null;
 }
+
+export type ReviewState = "unreviewed" | "confirmed" | "rejected";
 
 export interface Citation {
   content: string;
