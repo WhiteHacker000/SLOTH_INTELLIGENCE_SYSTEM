@@ -8,6 +8,7 @@ from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from sqlalchemy import Connection, Engine, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -24,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 2.0
 HOUSEKEEPING_SECONDS = 3600
+# A PostgreSQL advisory lock the worker process holds while it runs, so the
+# API can tell from the database whether it is up.
+WORKER_LOCK = 4051001
 Handler = Callable[[Job, str | None], None]
 SessionFactory = Callable[[], AbstractContextManager[Session]]
 
@@ -141,13 +145,48 @@ def start_worker() -> threading.Event:
     return stop
 
 
-def worker_status(expected: bool) -> str:
-    """'running', 'stopped' if a thread died, or 'off' when run elsewhere.
+def threads_alive() -> bool:
+    return bool(_threads) and all(t.is_alive() for t in _threads)
 
-    Threads are checked rather than a heartbeat, since one extraction can
-    keep a thread busy for minutes.
+
+def hold_worker_lock(engine: Engine) -> Connection:
+    """Take the lock on a connection kept open for as long as the worker runs."""
+    connection = engine.connect()
+    # Out of the pool, so closing it really ends the session and its lock.
+    connection.detach()
+    held = connection.scalar(
+        text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK}
+    )
+    connection.commit()
+    if not held:
+        logger.warning("Another worker is already running; this one helps it")
+    return connection
+
+
+def worker_running(session: Session) -> bool:
+    # A bigint key shows up in pg_locks as classid (high half) and objid.
+    return bool(
+        session.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'"
+                " AND classid = 0 AND objid::bigint = :key AND objsubid = 1"
+                " AND granted AND database = (SELECT oid FROM pg_database"
+                " WHERE datname = current_database()))"
+            ),
+            {"key": WORKER_LOCK},
+        )
+    )
+
+
+def worker_status(
+    in_process: bool, session_factory: SessionFactory = SessionLocal
+) -> str:
+    """'running', or 'stopped' if a thread died or the worker process is down.
+
+    Threads and the lock are checked rather than a heartbeat, since one
+    extraction can keep a thread busy for minutes.
     """
-    if not expected:
-        return "off"
-    alive = _threads and all(t.is_alive() for t in _threads)
-    return "running" if alive else "stopped"
+    if in_process:
+        return "running" if threads_alive() else "stopped"
+    with session_factory() as session:
+        return "running" if worker_running(session) else "stopped"

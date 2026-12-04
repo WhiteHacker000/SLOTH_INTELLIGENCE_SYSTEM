@@ -1,8 +1,11 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from cryptography.fernet import Fernet
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.db import crud
 from app.models import JobKind, JobStatus, Repository
 from app.services import jobs
@@ -62,17 +65,41 @@ def test_failed_jobs_retry_later_then_give_up(db_session: Session) -> None:
     assert job.finished_at is not None
 
 
-def test_pasted_token_stays_out_of_the_database(db_session: Session) -> None:
-    job = jobs.enqueue(db_session, JobKind.SYNC, repo(db_session).id, token="ghp_x")
-    assert job is not None
+def use_key(monkeypatch: pytest.MonkeyPatch, key: str | None) -> None:
+    settings = Settings(_env_file=None, token_encryption_key=key)
+    monkeypatch.setattr(jobs, "get_settings", lambda: settings)
 
+
+def test_pasted_token_is_stored_encrypted_until_the_job_ends(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_key(monkeypatch, Fernet.generate_key().decode())
+    job = jobs.enqueue(db_session, JobKind.SYNC, repo(db_session).id, token="ghp_x")
+    assert job is not None and job.encrypted_token is not None
+
+    jobs._tokens.clear()  # as seen from a separate worker process
     assert jobs.token_for(job) == "ghp_x"
-    assert "ghp_x" not in str(job.payload)
+    assert "ghp_x" not in job.encrypted_token + str(job.payload)
 
     jobs.claim_next(db_session, JobKind.SYNC)
     jobs.finish(db_session, job)
 
     assert job.status is JobStatus.DONE
+    assert job.encrypted_token is None
+    assert jobs.token_for(job) is None
+
+
+def test_without_a_key_the_token_stays_in_memory(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_key(monkeypatch, None)
+    job = jobs.enqueue(db_session, JobKind.SYNC, repo(db_session).id, token="ghp_x")
+    assert job is not None
+
+    assert job.encrypted_token is None
+    assert jobs.token_for(job) == "ghp_x"
+    jobs.claim_next(db_session, JobKind.SYNC)
+    jobs.finish(db_session, job)
     assert jobs.token_for(job) is None
 
 

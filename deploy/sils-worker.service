@@ -1,0 +1,14 @@
+[Unit]
+Description=SilS job worker (syncs and extractions)
+After=network-online.target postgresql.service ollama.service
+Wants=postgresql.service ollama.service
+
+[Service]
+User=app
+WorkingDirectory=/opt/decision-intelligence/backend
+ExecStart=/opt/decision-intelligence/backend/.venv/bin/python -m app.run_worker
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

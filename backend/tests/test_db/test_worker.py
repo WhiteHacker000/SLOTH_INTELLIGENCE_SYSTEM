@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db import crud
 from app.models import Job, JobKind, JobStatus
-from app.services import jobs
+from app.services import jobs, worker
 from app.services.worker import run_next_job
 
 
@@ -47,3 +47,16 @@ def test_a_crashing_job_is_queued_again_with_its_error(db_session: Session) -> N
 
 def test_nothing_to_do_returns_false(db_session: Session) -> None:
     assert run_next_job(JobKind.SYNC, lambda: nullcontext(db_session), {}) is False
+
+
+def test_the_api_sees_a_separate_worker_by_its_lock(db_session: Session) -> None:
+    def status() -> str:
+        return worker.worker_status(False, lambda: nullcontext(db_session))
+
+    assert status() == "stopped"
+    lock = worker.hold_worker_lock(db_session.get_bind().engine)
+    try:
+        assert status() == "running"
+    finally:
+        lock.close()
+    assert status() == "stopped"

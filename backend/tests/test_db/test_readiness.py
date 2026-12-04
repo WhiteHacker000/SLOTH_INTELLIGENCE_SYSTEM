@@ -28,8 +28,8 @@ def test_ready_when_everything_works(db_session: Session) -> None:
     assert response.json()["status"] == "ready"
 
 
-def test_a_worker_run_elsewhere_still_counts_as_ready(db_session: Session) -> None:
-    assert ready(db_session, worker="off").json()["status"] == "ready"
+def test_degraded_when_the_worker_is_down(db_session: Session) -> None:
+    assert ready(db_session, worker="stopped").json()["status"] == "degraded"
 
 
 def test_degraded_but_up_when_ollama_is_down(db_session: Session) -> None:

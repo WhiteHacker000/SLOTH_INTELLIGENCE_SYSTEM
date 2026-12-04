@@ -63,7 +63,7 @@ More detail: [architecture](docs/architecture.md), [AI pipeline](docs/ai-pipelin
 
 ### Environment
 
-Copy `.env.example` to `.env` at the repository root and set `DATABASE_URL`. `GITHUB_TOKEN` is optional: public repositories work without it, but a token raises the rate limit from 60 to 5,000 requests an hour. A token can also be pasted in the UI for a single sync; it is not stored.
+Copy `.env.example` to `.env` at the repository root and set `DATABASE_URL`. `GITHUB_TOKEN` is optional: public repositories work without it, but a token raises the rate limit from 60 to 5,000 requests an hour. A token can also be pasted in the UI for a single sync; it is kept encrypted only until that sync finishes.
 
 ### Backend
 

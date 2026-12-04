@@ -67,9 +67,8 @@ def test_ollama_check_when_it_is_down() -> None:
     assert ollama(lambda _: httpx.Response(500)) == "unreachable"
 
 
-def test_worker_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert worker.worker_status(expected=False) == "off"
+def test_worker_status_in_process(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(worker, "_threads", [])
-    assert worker.worker_status(expected=True) == "stopped"
+    assert worker.worker_status(in_process=True) == "stopped"
     monkeypatch.setattr(worker, "_threads", [threading.current_thread()])
-    assert worker.worker_status(expected=True) == "running"
+    assert worker.worker_status(in_process=True) == "running"

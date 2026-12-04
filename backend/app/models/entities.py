@@ -267,6 +267,8 @@ class Job(Base):
     # When the worker last took it, so installations can take turns.
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A token pasted for this sync, encrypted, and cleared once the job ends.
+    encrypted_token: Mapped[str | None] = mapped_column(Text)
 
 
 class User(Base):

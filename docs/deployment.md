@@ -53,14 +53,14 @@ Build the frontend (`npm ci && npm run build` in `frontend/`) on the server with
 ## 4. Services
 
 ```bash
-cp deploy/decision-intelligence.service /etc/systemd/system/
-systemctl daemon-reload && systemctl enable --now decision-intelligence
+cp deploy/decision-intelligence.service deploy/sils-worker.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now decision-intelligence sils-worker
 
 cp deploy/Caddyfile /etc/caddy/Caddyfile   # replace your-domain.example first
 systemctl reload caddy
 ```
 
-The backend listens only on `127.0.0.1:8000`; Caddy is the only public entry point.
+The backend listens only on `127.0.0.1:8000`; Caddy is the only public entry point. Syncs and extractions run in `sils-worker`, a separate process, so a long extraction never slows down the website. It serves its own metrics on `127.0.0.1:8001`. If it crashes, systemd restarts it and interrupted jobs go back in the queue.
 
 Set `LOG_FORMAT=json` in the server's `.env`. Each request is logged once with its `request_id` (also returned in the `X-Request-ID` header), method, path, status and duration, and every line written while handling it carries the same `request_id`. Webhook lines add `delivery_id` and `event`, and job lines add `job_id` and `job_kind`. To follow one request:
 
@@ -116,7 +116,7 @@ sudo -u postgres pg_restore --no-owner --role=decision_intelligence -d decision_
 ```bash
 cd /opt/decision-intelligence && sudo -u app git pull
 sudo -u app backend/.venv/bin/alembic -c backend/alembic.ini upgrade head
-systemctl restart decision-intelligence
+systemctl restart decision-intelligence sils-worker
 ```
 
 ## Before sharing the URL

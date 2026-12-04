@@ -11,7 +11,7 @@ class ReadinessChecks(BaseModel):
     database: Literal["ok", "unreachable"]
     ollama: Literal["ok", "model missing", "unreachable"]
     embeddings: Literal["ok", "not installed"]
-    worker: Literal["running", "stopped", "off"]
+    worker: Literal["running", "stopped"]
 
 
 class ReadinessResponse(BaseModel):

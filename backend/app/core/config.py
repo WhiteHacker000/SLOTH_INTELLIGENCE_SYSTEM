@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     admin_api_key: SecretStr | None = None
     # Run queued syncs and extractions in this process.
     run_job_worker: bool = True
+    # Where a separate worker process (python -m app.run_worker) serves metrics.
+    worker_metrics_port: int = 8001
     # Per client IP, for search and ask. 0 turns the limit off.
     questions_per_minute: int = 10
     # The same for each signed-in user.

@@ -54,7 +54,9 @@ def test_job_runs_are_counted_by_outcome() -> None:
         yield MagicMock()
 
     def run(status: JobStatus) -> None:
-        job = SimpleNamespace(id="j", kind=JobKind.EXTRACT, status=status)
+        job = SimpleNamespace(
+            id="j", kind=JobKind.EXTRACT, status=status, encrypted_token=None
+        )
         with (
             patch.object(worker.jobs, "claim_next", return_value=job),
             patch.object(worker.jobs, "finish"),

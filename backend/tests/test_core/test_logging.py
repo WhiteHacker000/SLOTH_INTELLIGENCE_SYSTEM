@@ -79,7 +79,9 @@ def test_a_safe_request_id_is_kept_and_others_replaced() -> None:
 
 
 def test_job_logs_name_the_job(json_logs: Callable) -> None:
-    job = SimpleNamespace(id="job-1", kind=JobKind.SYNC, status=JobStatus.DONE)
+    job = SimpleNamespace(
+        id="job-1", kind=JobKind.SYNC, status=JobStatus.DONE, encrypted_token=None
+    )
 
     @contextmanager
     def session() -> Iterator[MagicMock]:

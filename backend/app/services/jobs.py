@@ -7,15 +7,22 @@ from uuid import UUID
 from sqlalchemy import String, cast, func, select
 from sqlalchemy.orm import Session, aliased
 
+from app.auth.crypto import TokenCipher
+from app.core.config import get_settings
 from app.models import Job, JobKind, JobStatus, Repository
 
 MAX_ATTEMPTS = 3
 RETRY_DELAY = timedelta(seconds=30)
 ACTIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
 
-# Tokens pasted for one sync. Kept in memory only, never in the database, so a
-# sync retried after a restart runs with GITHUB_TOKEN or anonymously.
+# Without TOKEN_ENCRYPTION_KEY, pasted tokens stay in this process's memory,
+# which only reaches a worker running in the same process.
 _tokens: dict[UUID, str] = {}
+
+
+def _cipher() -> TokenCipher | None:
+    key = get_settings().token_encryption_key
+    return TokenCipher(key.get_secret_value()) if key else None
 
 
 def enqueue(
@@ -37,7 +44,9 @@ def enqueue(
     job = Job(kind=kind, repository_id=repository_id, payload=payload or {})
     session.add(job)
     session.flush()
-    if token:
+    if token and (cipher := _cipher()):
+        job.encrypted_token = cipher.encrypt(token)
+    elif token:
         _tokens[job.id] = token
     return job
 
@@ -114,6 +123,8 @@ def claim_next(session: Session, kind: JobKind) -> Job | None:
 
 
 def token_for(job: Job) -> str | None:
+    if job.encrypted_token and (cipher := _cipher()):
+        return cipher.decrypt(job.encrypted_token)
     return _tokens.get(job.id)
 
 
@@ -127,6 +138,7 @@ def finish(session: Session, job: Job, error: str | None = None) -> None:
         return
     job.status = JobStatus.FAILED if error is not None else JobStatus.DONE
     job.finished_at = now
+    job.encrypted_token = None
     _tokens.pop(job.id, None)
 
 

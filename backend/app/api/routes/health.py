@@ -9,7 +9,7 @@ from app.services import health
 from app.services.health import Checks, get_checks
 
 router = APIRouter(tags=["health"])
-HEALTHY = {"ok", "running", "off"}
+HEALTHY = {"ok", "running"}
 
 
 @router.get("/health", response_model=HealthResponse)
