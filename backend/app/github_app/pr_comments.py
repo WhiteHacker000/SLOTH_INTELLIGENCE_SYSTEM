@@ -89,6 +89,11 @@ def clean(text: str, limit: int = 300) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def sentences(reasons: list[str]) -> str:
+    """Join reasons as sentences, without doubling their own full stops."""
+    return " ".join(r if r.endswith((".", "!", "?")) else f"{r}." for r in reasons)
+
+
 def render(related: list[RelatedDecision]) -> str | None:
     if not related:
         return None
@@ -104,7 +109,7 @@ def render(related: list[RelatedDecision]) -> str | None:
             else "- Not reviewed yet"
         )
         if d.rationale:
-            lines.append(f"- Why: {clean('; '.join(d.rationale[:2]))}")
+            lines.append(f"- Why: {clean(sentences(d.rationale[:2]))}")
         for alt in d.alternatives[:2]:
             lines.append(
                 f"- Rejected: {clean(f'{alt.approach}: {alt.rejection_reason}')}"

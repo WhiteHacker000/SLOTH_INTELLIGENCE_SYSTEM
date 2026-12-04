@@ -6,6 +6,8 @@ Wants=postgresql.service ollama.service
 [Service]
 User=app
 WorkingDirectory=/opt/decision-intelligence/backend
+# install.sh downloads the embedding model; no Hugging Face checks at startup.
+Environment=HF_HUB_OFFLINE=1
 Environment=FRONTEND_DIST=/opt/decision-intelligence/frontend/dist
 Environment=WARM_UP_MODELS=true
 # Syncs and extractions run in sils-worker.service.

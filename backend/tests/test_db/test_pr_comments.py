@@ -169,3 +169,11 @@ def test_the_comment_says_whether_maintainers_confirmed() -> None:
 
     assert "Not reviewed yet" in render([DECISION])
     assert "Confirmed by maintainers" in render([confirmed])
+
+
+def test_reasons_read_as_sentences_without_doubled_stops() -> None:
+    reasons = ["PyPy cannot build it.", "Only 3x slower", "Is it?"]
+
+    assert pr_comments.sentences(reasons) == (
+        "PyPy cannot build it. Only 3x slower. Is it?"
+    )

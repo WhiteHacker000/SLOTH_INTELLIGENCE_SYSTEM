@@ -6,6 +6,8 @@ Wants=postgresql.service ollama.service
 [Service]
 User=app
 WorkingDirectory=/opt/decision-intelligence/backend
+# install.sh downloads the embedding model; no Hugging Face checks at startup.
+Environment=HF_HUB_OFFLINE=1
 ExecStart=/opt/decision-intelligence/backend/.venv/bin/python -m app.run_worker
 Restart=always
 RestartSec=5

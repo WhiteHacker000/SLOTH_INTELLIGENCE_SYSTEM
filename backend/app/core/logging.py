@@ -71,6 +71,9 @@ def configure_logging(
         logging.getLogger(name).handlers.clear()
         logging.getLogger(name).propagate = True
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    # Each model load logs a dozen Hugging Face file checks; keep only problems.
+    for name in ("httpx2", "huggingface_hub", "sentence_transformers"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 class RequestLogMiddleware:
