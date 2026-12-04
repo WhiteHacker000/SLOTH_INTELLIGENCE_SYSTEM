@@ -103,6 +103,8 @@ if [[ ! -d $APP_DIR/.git ]]; then
   install -d -o "$APP_USER" -g "$APP_USER" "$APP_DIR"
   as_app git clone --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
 else
+  # So a re-run with another REPO_URL (say, a fork's branch, then main) follows it.
+  as_app git -C "$APP_DIR" remote set-url origin "$REPO_URL"
   as_app git -C "$APP_DIR" fetch -q origin "$BRANCH"
   as_app git -C "$APP_DIR" checkout -q "$BRANCH"
   as_app git -C "$APP_DIR" pull -q --ff-only origin "$BRANCH"
