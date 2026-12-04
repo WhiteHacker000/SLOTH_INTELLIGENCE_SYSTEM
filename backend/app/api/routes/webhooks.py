@@ -7,6 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.logging import log_context
 from app.db.session import get_session
 from app.embeddings.embedder import Embedder, get_embedder
 from app.github_app import webhooks
@@ -60,9 +61,10 @@ async def github_webhook(
         raise HTTPException(400, "Body is not JSON") from None
     # Handlers call GitHub, so keep them off the event loop.
     try:
-        status = await run_in_threadpool(
-            webhooks.handle, session, delivery_id, event, payload, ctx
-        )
+        with log_context(delivery_id=delivery_id, event=event):
+            status = await run_in_threadpool(
+                webhooks.handle, session, delivery_id, event, payload, ctx
+            )
     except AppAuthFailed as error:
         raise HTTPException(503, f"{error}. Redeliver this event later.") from None
     return {"status": status}

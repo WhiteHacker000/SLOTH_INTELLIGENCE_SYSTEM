@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.core.config import get_settings
-from app.core.logging import configure_logging
+from app.core.logging import RequestLogMiddleware, configure_logging
 from app.services.worker import start_worker
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
 
     application = FastAPI(
         title="Open-Source Decision Intelligence API",
@@ -51,6 +51,7 @@ def create_app() -> FastAPI:
         description="Foundation API for evidence-grounded project knowledge recovery.",
         lifespan=lifespan,
     )
+    application.add_middleware(RequestLogMiddleware)
     application.include_router(api_router, prefix="/api/v1")
     if settings.frontend_dist:
         # Mounted last so /api routes always win.

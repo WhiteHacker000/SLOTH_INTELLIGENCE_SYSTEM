@@ -62,6 +62,14 @@ systemctl reload caddy
 
 The backend listens only on `127.0.0.1:8000`; Caddy is the only public entry point.
 
+Set `LOG_FORMAT=json` in the server's `.env`. Each request is logged once with its `request_id` (also returned in the `X-Request-ID` header), method, path, status and duration, and every line written while handling it carries the same `request_id`. Webhook lines add `delivery_id` and `event`, and job lines add `job_id` and `job_kind`. To follow one request:
+
+```bash
+journalctl -u decision-intelligence -o cat | grep '"request_id": "abc123"'
+```
+
+Check `/api/v1/health/ready` to see whether the database, Ollama, embeddings and worker are working.
+
 ## Copying an existing database
 
 Importing and extracting a large repository takes hours, so copying a database that already has data is faster:

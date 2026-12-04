@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,6 +11,8 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
+    # "json" writes one JSON object per line, for servers; "text" for local use.
+    log_format: Literal["text", "json"] = "text"
     database_url: str = "postgresql+psycopg://localhost/decision_intelligence"
     github_token: str | None = None
     github_api_base_url: str = "https://api.github.com"

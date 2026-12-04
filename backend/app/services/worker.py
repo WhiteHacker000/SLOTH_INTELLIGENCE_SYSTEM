@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.logging import log_context
 from app.db.session import SessionLocal
 from app.models import Job, JobKind
 from app.services import jobs
@@ -61,12 +62,13 @@ def run_next_job(
             return False
         session.commit()
         error = None
-        try:
-            handlers[job.kind](job, jobs.token_for(job))
-        except Exception as exc:
-            logger.exception("Job %s (%s) failed", job.id, job.kind)
-            error = str(exc) or type(exc).__name__
-        jobs.finish(session, job, error)
+        with log_context(job_id=job.id, job_kind=job.kind):
+            try:
+                handlers[job.kind](job, jobs.token_for(job))
+            except Exception as exc:
+                logger.exception("Job %s (%s) failed", job.id, job.kind)
+                error = str(exc) or type(exc).__name__
+            jobs.finish(session, job, error)
         session.commit()
     return True
 
