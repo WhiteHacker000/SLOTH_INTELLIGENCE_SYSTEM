@@ -9,7 +9,7 @@ from app.db.session import get_session
 from app.embeddings.embedder import EmbeddingsUnavailable, get_embedder
 from app.main import app
 from app.models import CommentKind, Decision, DecisionEvidence, DiscussionKind
-from app.schemas.decisions import DecisionStatus
+from app.schemas.decisions import DecisionStatus, ReviewState
 from app.services.code_links import code_for, related_decisions
 
 CREATED = datetime(2026, 1, 2, tzinfo=UTC)
@@ -213,3 +213,23 @@ def test_without_embeddings_matching_falls_back_to_files(db_session: Session):
     assert [r["decision"]["title"] for r in response.json()["decisions"]] == [
         "Remove the cache lock"
     ]
+
+
+def test_rejected_decisions_are_never_matched(db_session: Session):
+    repo, cache, _ = seed(db_session)
+    cache.review = ReviewState.REJECTED
+    db_session.flush()
+
+    assert ranked(db_session, repo.id, ["src/cache.py"]) == []
+
+
+def test_only_confirmed_skips_unreviewed_decisions(db_session: Session):
+    repo, cache, _ = seed(db_session)
+
+    def confirmed_only():  # noqa: ANN202
+        return related_decisions(db_session, repo.id, ["src/cache.py"], 5, None, True)
+
+    assert confirmed_only() == []
+    cache.review = ReviewState.CONFIRMED
+    db_session.flush()
+    assert [m.decision_id for m, _ in confirmed_only()] == [cache.id]

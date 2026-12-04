@@ -2,5 +2,7 @@
 # Caddy gets an HTTPS certificate for it automatically.
 your-domain.example {
 	encode gzip
+	# Metrics are for the server's own Prometheus, which reads 127.0.0.1:8000.
+	respond /metrics 404
 	reverse_proxy 127.0.0.1:8000
 }

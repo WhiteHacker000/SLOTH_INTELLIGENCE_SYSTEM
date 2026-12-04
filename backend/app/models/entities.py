@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.schemas.decisions import DecisionStatus
+from app.schemas.decisions import DecisionStatus, ReviewState
 
 EMBEDDING_DIMENSION = 384
 
@@ -74,6 +74,8 @@ class Repository(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     github_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     full_name: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    # Set while the SilS GitHub App is installed on the repository.
+    installation_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     html_url: Mapped[str] = mapped_column(String(2048))
     description: Mapped[str | None] = mapped_column(Text)
     default_branch: Mapped[str | None] = mapped_column(String(255))
@@ -209,6 +211,14 @@ class Decision(Base):
     extraction_model: Mapped[str] = mapped_column(String(255))
     # Title and decision text, for matching pull requests by meaning.
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSION))
+    review: Mapped[ReviewState] = mapped_column(
+        _enum_column(ReviewState, "review_state"),
+        default=ReviewState.UNREVIEWED,
+        index=True,
+    )
+    # GitHub login of the maintainer, or "admin" for the admin key.
+    reviewed_by: Mapped[str | None] = mapped_column(String(255))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now
     )
@@ -254,4 +264,56 @@ class Job(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now
     )
+    # When the worker last took it, so installations can take turns.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A token pasted for this sync, encrypted, and cleared once the job ends.
+    encrypted_token: Mapped[str | None] = mapped_column(Text)
+
+
+class User(Base):
+    """Someone who signed in with GitHub."""
+
+    __tablename__ = "users"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    github_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    login: Mapped[str] = mapped_column(String(255))
+    avatar_url: Mapped[str | None] = mapped_column(String(2048))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now
+    )
+
+
+class UserSession(Base):
+    """A signed-in browser.
+
+    The cookie holds a random token and only its hash is stored, so a copy of
+    the database cannot be used to sign in. The user's GitHub token is kept
+    encrypted, to check their access to repositories.
+    """
+
+    __tablename__ = "user_sessions"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    github_token: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now
+    )
+
+
+class WebhookDelivery(Base):
+    """A GitHub webhook delivery already handled, so a redelivery is skipped."""
+
+    __tablename__ = "webhook_deliveries"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    event: Mapped[str] = mapped_column(String(64))
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now
+    )

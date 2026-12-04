@@ -9,9 +9,9 @@ Models live in `backend/app/models/entities.py`. Migrations live in `backend/mig
 | `comments` | Issue comments, PR review comments, and PR reviews | `kind`, `github_id` (unique per kind), `author`, `source_url`, and for review comments `path`, `line`, `commit_sha` |
 | `discussion_files` | Files a pull request changed | `discussion_id`, `path` (unique per PR), `status`, `additions`, `deletions` |
 | `document_chunks` | Searchable text with its embedding | `discussion_id`, `comment_id` (NULL for the issue/PR body), `ordinal`, `source_url`, `embedding vector(384)` |
-| `decisions` | An extracted technical decision | `title`, `decision`, `rationale`, `alternatives`, `trade_offs`, `status`, `confidence`, `extraction_model` |
+| `decisions` | An extracted technical decision | `title`, `decision`, `rationale`, `alternatives`, `trade_offs`, `status`, `confidence`, `extraction_model`, `review` (`unreviewed`, `confirmed` or `rejected`), `reviewed_by`, `reviewed_at` |
 | `decision_evidence` | Links a decision to the discussion or comment that supports it | `decision_id`, `discussion_id`, `comment_id`, `excerpt`, `source_url` |
-| `jobs` | Syncs and extractions waiting for the background worker | `repository_id`, `kind`, `status`, `attempts`, `run_after`, `last_error` |
+| `jobs` | Syncs and extractions waiting for the background worker | `repository_id`, `kind`, `status`, `attempts`, `run_after`, `started_at`, `last_error`, `encrypted_token` |
 
 ## Notes
 
@@ -40,7 +40,7 @@ alembic check             # fails if models and migrations have drifted
 
 ## Jobs
 
-Background work is queued in `jobs` so it survives a restart. A worker claims the oldest due job with `FOR UPDATE SKIP LOCKED`. A failed job is retried after 30 s, then 60 s, and marked `failed` after three attempts. Jobs still `running` at startup were cut off by a restart and go back in the queue. A GitHub token pasted for a sync is held in memory only, never in this table.
+Background work is queued in `jobs` so it survives a restart. A worker claims a due job with `FOR UPDATE SKIP LOCKED`. Installations take turns: the next job goes to the installation (or repository without one) whose last job of that kind started longest ago, then to the oldest job, so one large repository cannot hold up the rest. A failed job is retried after 30 s, then 60 s, and marked `failed` after three attempts. Jobs still `running` at startup were cut off by a restart and go back in the queue. A GitHub token pasted for a sync is kept in `encrypted_token`, encrypted with `TOKEN_ENCRYPTION_KEY`, so a worker in another process can use it; it is cleared when the job finishes or fails for good. Without the key it is held in memory only, which works only when the worker runs inside the API process.
 
 ## Data access
 

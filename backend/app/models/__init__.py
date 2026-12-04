@@ -14,6 +14,9 @@ from app.models.entities import (
     JobStatus,
     Repository,
     SyncStatus,
+    User,
+    UserSession,
+    WebhookDelivery,
 )
 
 __all__ = [
@@ -30,4 +33,7 @@ __all__ = [
     "JobStatus",
     "Repository",
     "SyncStatus",
+    "User",
+    "UserSession",
+    "WebhookDelivery",
 ]

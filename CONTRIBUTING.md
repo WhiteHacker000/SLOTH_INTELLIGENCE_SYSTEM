@@ -24,6 +24,7 @@ Update directly related documentation. Avoid adding infrastructure or dependenci
 
 - Backend: from `backend/`, run `ruff check .`, `ruff format --check .`, and `pytest`.
 - Frontend: from `frontend/`, run `npm run lint`, `npm test`, and, for UI or build changes, `npm run build`.
+- Browser tests: from `frontend/`, run `npm run test:e2e`. They build the frontend, start the backend from `backend/.venv` on port 8010, and seed a separate `decision_intelligence_e2e` database (create it once with `createdb decision_intelligence_e2e`, or set `E2E_DATABASE_URL`). The first time, run `npx playwright install chromium`.
 
 CI runs the same checks on every pull request.
 

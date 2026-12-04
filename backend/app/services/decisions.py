@@ -1,4 +1,5 @@
 import logging
+import time
 from collections import defaultdict
 from datetime import UTC, datetime
 from uuid import UUID
@@ -7,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.metrics import THREAD_SECONDS
 from app.db.session import SessionLocal
 from app.extraction.extractor import extract_decisions
 from app.generation.llm import (
@@ -15,7 +17,12 @@ from app.generation.llm import (
     get_language_model,
 )
 from app.models import Comment, Decision, DecisionEvidence, Discussion, Repository
-from app.schemas.decisions import DecisionRead, EvidenceRead
+from app.schemas.decisions import (
+    DecisionRead,
+    DecisionReview,
+    EvidenceRead,
+    ReviewState,
+)
 from app.services.code_links import code_for
 
 logger = logging.getLogger(__name__)
@@ -50,9 +57,31 @@ def list_decisions(
             alternatives=d.alternatives,
             evidence=evidence[d.id],
             code=code.get(d.id, []),
+            review=d.review,
+            reviewed_by=d.reviewed_by,
         )
         for d in decisions
     ]
+
+
+def review_decision(
+    session: Session, decision: Decision, change: DecisionReview, reviewer: str
+) -> None:
+    """Record a maintainer's verdict. Correcting the text also confirms it."""
+    edits = change.model_dump(
+        include={"title", "decision", "rationale"}, exclude_none=True
+    )
+    for field, value in edits.items():
+        setattr(decision, field, value)
+    if "title" in edits or "decision" in edits:
+        # The vector no longer matches the text; it is rebuilt when next needed.
+        decision.embedding = None
+    decision.review = change.review or (
+        ReviewState.CONFIRMED if edits else decision.review
+    )
+    decision.reviewed_by = reviewer
+    decision.reviewed_at = datetime.now(UTC)
+    session.commit()
 
 
 def threads_to_extract(
@@ -90,13 +119,18 @@ def run_extraction(discussion_ids: list[UUID]) -> None:
             discussion = session.get(Discussion, discussion_id)
             if discussion is None or discussion.decisions_extracted_at is not None:
                 continue
+            start, outcome = time.perf_counter(), "extracted"
             try:
                 extract_decisions(session, model, model_name, discussion)
             except InvalidModelOutput as error:
                 logger.warning("Skipped thread #%d: %s", discussion.number, error)
                 session.rollback()
+                outcome = "skipped"
             except LanguageModelError:
                 session.rollback()
+                outcome = "model_error"
                 raise
+            finally:
+                THREAD_SECONDS.labels(outcome).observe(time.perf_counter() - start)
             discussion.decisions_extracted_at = datetime.now(UTC)
             session.commit()
