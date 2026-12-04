@@ -16,6 +16,9 @@ BRANCH="${BRANCH:-main}"
 DOMAIN="${DOMAIN:-}"
 ENV_FILE="$APP_DIR/.env"
 DB=decision_intelligence
+FETCH_EMBEDDINGS='from app.core.config import get_settings
+from sentence_transformers import SentenceTransformer
+SentenceTransformer(get_settings().embedding_model, device="cpu")'
 MONITORING=""
 for arg in "$@"; do
   case $arg in
@@ -46,6 +49,16 @@ env_default() { [[ -n "$(env_get "$1")" ]] || env_set "$1" "$2"; }
 
 step "System packages"
 export DEBIAN_FRONTEND=noninteractive
+if [[ ! -f /etc/apt/sources.list.d/caddy-stable.list ]]; then
+  # Caddy's own repository: Ubuntu's 2.6 can no longer use ZeroSSL, the
+  # fallback when Let's Encrypt is unavailable.
+  apt-get update -q
+  apt-get install -y -q curl gpg
+  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
+    | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
+    > /etc/apt/sources.list.d/caddy-stable.list
+fi
 apt-get update -q
 apt-get install -y -q git curl ca-certificates python3-venv zstd \
   postgresql postgresql-16-pgvector caddy
@@ -126,6 +139,9 @@ as_app .venv/bin/pip install -q -r requirements.txt
 as_app .venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
 as_app .venv/bin/pip install -q -r requirements-embeddings.txt
 as_app .venv/bin/alembic upgrade head
+# Download the embedding model now; the services then run with
+# HF_HUB_OFFLINE=1 instead of checking Hugging Face on every start.
+as_app .venv/bin/python -c "$FETCH_EMBEDDINGS"
 
 step "Frontend"
 cd "$APP_DIR/frontend"

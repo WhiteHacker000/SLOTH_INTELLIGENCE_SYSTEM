@@ -18,6 +18,10 @@ sudo -u postgres "$APP_DIR/deploy/backup.sh"
 cd "$APP_DIR/backend"
 as_app .venv/bin/pip install -q -r requirements.txt -r requirements-embeddings.txt
 as_app .venv/bin/alembic upgrade head
+# The services run offline; fetch the embedding model if EMBEDDING_MODEL changed.
+as_app .venv/bin/python -c 'from app.core.config import get_settings
+from sentence_transformers import SentenceTransformer
+SentenceTransformer(get_settings().embedding_model, device="cpu")'
 cd "$APP_DIR/frontend"
 as_app npm ci --no-audit --no-fund
 as_app npm run build

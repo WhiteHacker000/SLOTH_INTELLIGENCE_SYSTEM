@@ -40,7 +40,7 @@ def test_render_lists_the_decision_with_its_sources() -> None:
     assert body.startswith(comment.MARKER)
     assert "**Remove the cache lock** · `src/cache.py`, `src/lock.py`" in body
     assert "@​maintainer" in body
-    assert "- Why: The GIL already protects it; Locks were slow" in body
+    assert "- Why: The GIL already protects it. Locks were slow." in body
     assert "- Rejected: RLock: Still slow" in body
     assert body.count("https://github.com/a/b/pull/7") == 1
 

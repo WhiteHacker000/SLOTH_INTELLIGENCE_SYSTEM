@@ -25,6 +25,14 @@ def test_configure_logging_applies_level_case_insensitively() -> None:
     assert logging.getLogger().level == logging.WARNING
 
 
+def test_model_downloads_log_only_problems() -> None:
+    configure_logging("INFO")
+
+    assert not logging.getLogger("huggingface_hub.utils").isEnabledFor(logging.INFO)
+    assert not logging.getLogger("httpx2").isEnabledFor(logging.INFO)
+    assert logging.getLogger("httpx2").isEnabledFor(logging.WARNING)
+
+
 @pytest.fixture
 def json_logs() -> Iterator[Callable[[], list[dict]]]:
     stream = io.StringIO()
